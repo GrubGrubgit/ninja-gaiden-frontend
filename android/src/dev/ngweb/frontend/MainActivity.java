@@ -1,4 +1,4 @@
-package dev.bmweb.frontend;
+package dev.ngweb.frontend;
 
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
@@ -42,7 +42,7 @@ public class MainActivity extends Activity {
   private LocalServer server;
   private ValueCallback<Uri[]> fileCb;
   private static final int FILE_REQ = 1001;
-  private static final String HOST = "bmweb.local";
+  private static final String HOST = "ngweb.local";
   private static final String LOG = "report.log";
 
   protected void onCreate(Bundle b) {

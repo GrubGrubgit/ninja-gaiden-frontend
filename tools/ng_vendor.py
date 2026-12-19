@@ -1,6 +1,6 @@
 # tools/ng_vendor.py -- NG stats override (build-time C rewrite).
-# Runs from build_ng.sh after the trap rewrite, before clang (same hook idea
-# as BM tools/patch_hook7.py + FQ tools/fq_vendor.py + JTS tools/jts_vendor.py).
+# Runs from build_ng.sh after the trap rewrite, before clang (NG-only fork;
+# hook pattern formerly shared with the other games vendor scripts).
 # The static recomp bakes the kind-indexed HP table reads (LDA $B530,Y, 16x
 # bank7 spawn sites) + the single contact-damage SBC $B560,Y (b7_LE188,
 # A=$65 player HP minus kind damage) + the sword-hit SBC #$01 (b7_LDEB3,

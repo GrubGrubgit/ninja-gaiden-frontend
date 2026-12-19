@@ -7,7 +7,7 @@ set -e
 cd "$(dirname "$0")/.."
 PAGE=${1:-index.html?headless=1}
 SHOT=${2:-work/shot.png}
-MARK=${3:-BM-HEADLESS-READY}
+MARK=${3:-NG-HEADLESS-READY}
 node tools/serve.js &
 SRV=$!
 cleanup() { kill $SRV 2>/dev/null || true; }

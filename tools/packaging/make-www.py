@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Assemble dist/www -- the offline Cordova WebView bundle for BM-Web.
+"""Assemble dist/www -- the offline Cordova WebView bundle for NG-Web.
 
-Reads the frontend root (index.html + src/ + build/game.wasm + build/fq.wasm + build/jts.wasm + build/ng.wasm +
+Reads the frontend root (index.html + src/ + build/ng.wasm +
 manifest.webmanifest + sw.js), writes dist/www/ with:
   - index.html patched so the Cordova WebView is treated as in-app
     (service worker disabled inside the APK, like ?inapp=1):
@@ -34,7 +34,7 @@ INAPP_REPLACEMENT = (
     "|| location.protocol === 'file:' "
     "|| location.hostname === 'localhost';"
 )
-SW_ANCHOR = 'const VERSION = "bm-v1";'
+SW_ANCHOR = 'const VERSION = "ng-v1";'
 
 
 def git_sha():
@@ -59,7 +59,7 @@ def main():
     for name in ("index.html", "src", "manifest.webmanifest", "sw.js"):
         if not (REPO / name).exists():
             sys.exit(f"missing frontend input: {name}")
-    wasms = ["game.wasm", "fq.wasm", "jts.wasm", "ng.wasm", "cv2.wasm"]
+    wasms = ["ng.wasm"]
     for wname in wasms:
         wasm = REPO / "build" / wname
         if not wasm.is_file() or wasm.stat().st_size == 0:
@@ -73,7 +73,7 @@ def main():
     sw = (REPO / "sw.js").read_text(encoding="utf-8")
     if SW_ANCHOR not in sw:
         sys.exit("anchor missing, refusing to guess: sw VERSION")
-    sw = sw.replace(SW_ANCHOR, f'const VERSION = "bm-{ver}";')
+    sw = sw.replace(SW_ANCHOR, f'const VERSION = "ng-{ver}";')
 
     for _i in range(15):
         shutil.rmtree(WWW, ignore_errors=True)

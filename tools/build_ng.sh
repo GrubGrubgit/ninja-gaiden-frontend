@@ -1,17 +1,34 @@
 #!/bin/sh
 # build_ng.sh: NG wasm build (pilot TU banks 3-7 + runtime, trap rewrite, freestanding).
+# Standalone-fork build: engine sources come from an ng-recomp checkout.
+# NG_RECOMP resolution: $NG_RECOMP, ../ng-recomp (sibling checkout),
+# $HOME/storage/AiAgent/def7cmrvqe/ng-recomp, then the same canonical tree
+# under /data/data/com.termux/files/home. NES_CORE resolution: $NES_CORE,
+# ../nes-core, <ng-recomp>/../nes-core, then the canonical nes-core paths.
+# Canonical sources are only READ; every output lands in this repo build/.
 set -e
 cd "$(dirname "$0")/.."
-NG=../ng-recomp
+pick_dir() {
+  _env="$1"; _marker="$2"; shift 2
+  if [ -n "$_env" ] && [ -f "$_env/$_marker" ]; then echo "$_env"; return 0; fi
+  for _d in "$@"; do
+    if [ -n "$_d" ] && [ -f "$_d/$_marker" ]; then echo "$_d"; return 0; fi
+  done
+  return 1
+}
+NG=$(pick_dir "${NG_RECOMP:-}" "tools/lift/build/bank3.c" "../ng-recomp" "$HOME/storage/AiAgent/def7cmrvqe/ng-recomp" "/data/data/com.termux/files/home/storage/AiAgent/def7cmrvqe/ng-recomp") || { echo "missing ng-recomp checkout (set NG_RECOMP=/path/to/ng-recomp)" >&2; exit 1; }
+NES=$(pick_dir "${NES_CORE:-}" "nes_runtime.h" "../nes-core" "$NG/../nes-core" "$HOME/storage/AiAgent/def7cmrvqe/nes-core" "/data/data/com.termux/files/home/storage/AiAgent/def7cmrvqe/nes-core") || { echo "missing nes-core (set NES_CORE=/path/to/nes-core)" >&2; exit 1; }
+export NG_RECOMP="$NG" NES_CORE="$NES"
+echo "ng-recomp: $NG"
+echo "nes-core: $NES"
 for b in 3 4 5 6 7; do
-  if [ ! -f "$NG/tools/lift/build/bank$b.c" ]; then echo "missing NG bank lift output"; exit 1; fi
+  if [ ! -f "$NG/tools/lift/build/bank$b.c" ]; then echo "missing NG bank lift output" >&2; exit 1; fi
 done
-if [ ! -f "$NG/tools/lift/runtime.h" ]; then echo "missing NG runtime.h"; exit 1; fi
+if [ ! -f "$NG/tools/lift/runtime.h" ]; then echo "missing NG runtime.h" >&2; exit 1; fi
 echo "ng TU source: $NG/tools/lift/build"
 mkdir -p build/vendor_ng
-cp "$NG/tools/lift/runtime.h" build/vendor_ng/runtime.h
 python3 tools/apu_vendor.py build/vendor_ng ng
-python3 - "$NG" build/vendor_ng <<"PYEOF"
+python3 - "$NG" build/vendor_ng <<PYEOF
 import sys
 ng, vd = sys.argv[1], sys.argv[2]
 q = chr(34)

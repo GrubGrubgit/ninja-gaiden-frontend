@@ -1,4 +1,4 @@
-package dev.bmweb.frontend;
+package dev.ngweb.frontend;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;

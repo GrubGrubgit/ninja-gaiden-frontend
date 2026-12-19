@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<widget id="dev.bmweb.frontend" version="0.0.0"
+<widget id="dev.ngweb.frontend" version="0.0.0"
     xmlns="http://www.w3.org/ns/widgets"
     xmlns:cdv="http://cordova.apache.org/ns/1.0">
-  <name>BM-Web</name>
-  <description>Blaster Master native web port (WebGL video, live NES APU audio, touch/keyboard/gamepad). You supply your own ROM in-page.</description>
-  <author email="dev@bmweb.local" href="https://bmweb.local">
-    BM-Web
+  <name>NG-Web</name>
+  <description>Ninja Gaiden native web port (WebGL video, live NES APU audio, touch/keyboard/gamepad). You supply your own ROM in-page.</description>
+  <author email="dev@ngweb.local" href="https://ngweb.local">
+    NG-Web
   </author>
   <content src="index.html" />
   <preference name="Fullscreen" value="true" />

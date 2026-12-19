@@ -1,9 +1,9 @@
 #!/bin/sh
-# Cordova Android debug build for BM-Web, fully on-device (Termux, aarch64).
+# Cordova Android debug build for NG-Web, fully on-device (Termux, aarch64).
 # Proven pattern from dungeon-of-the-ancients/tools/packaging/cordova-build.sh:
 # cordova create + copy dist/www + config.xml + android platform + build.
 # Long pole (Gradle deps, dex takes minutes): run in background, poll log.
-#   nohup sh tools/packaging/cordova-build.sh > /data/data/com.termux/files/home/.packaging-logs/bm-cordova-build.log 2>&1 &
+#   nohup sh tools/packaging/cordova-build.sh > /data/data/com.termux/files/home/.packaging-logs/ng-cordova-build.log 2>&1 &
 set -eu
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 WWW="$REPO/dist/www"
@@ -37,7 +37,7 @@ cordova --version
 
 WORK="$REPO/dist/cordova"
 rm -rf "$WORK"
-cordova create "$WORK" dev.bmweb.frontend "BM-Web" --no-telemetry
+cordova create "$WORK" dev.ngweb.frontend "NG-Web" --no-telemetry
 rm -rf "$WORK/www"
 cp -r "$WWW" "$WORK/www"
 cp "$CFG" "$WORK/config.xml"
@@ -52,7 +52,7 @@ s = open(f).read()
 assert s.count('version="0.0.0"') == 1, 'version anchor'
 s = s.replace('version="0.0.0"', 'version="' + ver + '"', 1)
 assert 'android-versionCode' not in s
-s = s.replace('<widget id="dev.bmweb.frontend"', '<widget id="dev.bmweb.frontend" android-versionCode="' + code + '"', 1)
+s = s.replace('<widget id="dev.ngweb.frontend"', '<widget id="dev.ngweb.frontend" android-versionCode="' + code + '"', 1)
 open(f, 'w').write(s)
 print('stamped config ' + ver + ' code ' + code)
 PYEOF
@@ -61,7 +61,7 @@ if [ -d $REPO/cordova-res ]; then cp -r $REPO/cordova-res $WORK/res; fi
 cordova platform add android@15.1.0
 
 echo --- bmapk bridge ---
-python3 $REPO/tools/packaging/patch-cordova-bmapk.py $WORK/platforms/android/app/src/main/java/dev/bmweb/frontend/MainActivity.java
+python3 $REPO/tools/packaging/patch-cordova-ngapk.py $WORK/platforms/android/app/src/main/java/dev/ngweb/frontend/MainActivity.java
 
 # ARM Termux: AGP downloads an x86_64-only aapt2 that cannot execute here
 # ("AAPT2 ... Daemon startup failed" / Syntax error "(" unexpected).
@@ -108,6 +108,6 @@ fi
 echo "=== artifacts ==="
 ls -la "$WORK/platforms/android/app/build/outputs/apk/debug/"*.apk
 (cd "$WORK/platforms/android/app/build/outputs/apk/debug" && sha256sum *.apk)
-cp "$WORK/platforms/android/app/build/outputs/apk/debug/app-debug.apk" "$REALHOME/storage/downloads/BM-Web-cordova-debug.apk"
-ls -la "$REALHOME/storage/downloads/BM-Web-cordova-debug.apk"
+cp "$WORK/platforms/android/app/build/outputs/apk/debug/app-debug.apk" "$REALHOME/storage/downloads/NG-Web-cordova-debug.apk"
+ls -la "$REALHOME/storage/downloads/NG-Web-cordova-debug.apk"
 echo CORDOVA_BUILD_OK

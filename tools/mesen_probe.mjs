@@ -21,7 +21,7 @@ function pngRGB(w, h, rgba) {
   const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
   return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]), chunk(Buffer.from("IHDR"), ihdr), chunk(Buffer.from("IDAT"), c), chunk(Buffer.from("IEND"), Buffer.alloc(0))]);
 }
-const rom = new Uint8Array(readFileSync("/data/data/com.termux/files/home/storage/AiAgent/def7cmrvqe/work/roms-dev/blaster-master-usa.nes"));
+const rom = new Uint8Array(readFileSync("/data/data/com.termux/files/home/storage/AiAgent/def7cmrvqe/work/roms-new/ng-usa.nes"));
 const mapper = ((rom[6] >> 4) | (rom[7] & 240));
 const mir = (rom[6] & 8) ? 8 : ((rom[6] & 1) ? 1 : 0);
 const rb = new Uint8Array(16 + 8 * 16384 + 16 * 8192);

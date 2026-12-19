@@ -1,7 +1,7 @@
-// BM PWA service worker: versioned app-shell + runtime cache.
+// NG PWA service worker: versioned app-shell + runtime cache.
 // Bump VERSION with every shipped frontend change so updates apply.
 // Never caches ROM bytes (*.nes / testrom.nes): packs live in IndexedDB.
-const VERSION = "bm-v1";
+const VERSION = "ng-v1";
 const SHELL_CACHE = VERSION + "-shell";
 const RUNTIME_CACHE = VERSION + "-runtime";
 const SHELL = [

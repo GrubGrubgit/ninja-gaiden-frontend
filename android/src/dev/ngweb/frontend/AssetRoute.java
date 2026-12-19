@@ -1,4 +1,4 @@
-package dev.bmweb.frontend;
+package dev.ngweb.frontend;
 
 public class AssetRoute {
   public final String mime;

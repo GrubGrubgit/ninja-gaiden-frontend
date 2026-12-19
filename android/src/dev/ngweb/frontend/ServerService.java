@@ -1,4 +1,4 @@
-package dev.bmweb.frontend;
+package dev.ngweb.frontend;
 
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -32,16 +32,16 @@ public class ServerService extends Service {
       if (server == null) { stopSelf(); return START_NOT_STICKY; }
     }
     try {
-      String ch = "bmweb";
+      String ch = "ngweb";
       NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
       if (Build.VERSION.SDK_INT >= 26) {
-        NotificationChannel c = new NotificationChannel(ch, "BM Web server", NotificationManager.IMPORTANCE_LOW);
+        NotificationChannel c = new NotificationChannel(ch, "NG Web server", NotificationManager.IMPORTANCE_LOW);
         nm.createNotificationChannel(c);
       }
       Intent back = new Intent(this, MainActivity.class);
       PendingIntent pi = PendingIntent.getActivity(this, 0, back, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
       Notification.Builder b = (Build.VERSION.SDK_INT >= 26) ? new Notification.Builder(this, ch) : new Notification.Builder(this);
-      b.setContentTitle("BM Web running").setContentText(baseUrl + " - game stays playable in Chrome");
+      b.setContentTitle("NG Web running").setContentText(baseUrl + " - game stays playable in Chrome");
       b.setSmallIcon(android.R.drawable.ic_dialog_info).setContentIntent(pi).setOngoing(true);
       startForeground(1, b.build());
     } catch (Throwable ignoredFg) {}
