@@ -1,0 +1,14 @@
+#!/bin/sh
+# L2 game build: current OFF engine + adapter -> plain game.wasm.
+# Plain single-entry model: ONE bm_boot() call runs the game; the host
+# drives stepping through the host_frame() import (throw-to-stop in node,
+# Suspending import in the browser (exact C stack, resumed by go()). No asyncify.
+set -e
+cd "$(dirname "$0")/.."
+echo "bm engine: $(git -C ../recomp rev-parse --short HEAD)"
+python3 tools/patch_vendor.py
+python3 tools/patch_hook7.py
+python3 tools/patch_tailcalls.py
+clang --target=wasm32-unknown-unknown ${O_LEVEL:--O3} -mtail-call -ffreestanding -nostdlib -c -Itools/wasm-shim -Ibuild/vendor src/core/bm_api.c -o build/game.o
+wasm-ld --no-entry --export-all --no-gc-sections --build-id=none --allow-undefined build/game.o -o build/game.wasm
+ls -la build/game.wasm

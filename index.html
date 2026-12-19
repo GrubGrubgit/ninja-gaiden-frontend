@@ -1,0 +1,380 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>bm-frontend L6</title><link rel="icon" href="data:,">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#111111">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="apple-touch-icon" href="src/icons/icon-192.png">
+
+<style>
+[hidden]{display:none!important}
+button,select,input[type=range]{min-height:44px;font-size:16px}
+input[type=checkbox]{min-height:44px;width:44px}
+button{padding:10px 14px;margin:2px}
+:root{color-scheme:dark}
+button{background:#243;color:#eee;border:1px solid #6c6;border-radius:4px;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+button:hover:not(:disabled){background:#2e5a38}
+select,input[type=text],input[type=number],input[type=file],textarea{background:#111;color:#eee;border:1px solid #888;border-radius:4px}
+select{padding:8px 10px}
+option{background:#111;color:#eee}
+input[type=checkbox],input[type=radio]{accent-color:#6c6}
+input[type=range]{accent-color:#6c6}
+input::placeholder{color:#999}
+label,td,th,summary{color:#eee}
+details{background:#181818;border:1px solid #444;border-radius:4px;margin:6px 0;padding:4px 8px}
+summary{cursor:pointer;padding:8px;background:#223;font-size:16px;border-radius:4px}
+a{color:#8cf}
+:focus-visible{outline:2px solid #8f8;outline-offset:1px}
+#shellGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0}
+#shellGrid button{width:100%}
+.shellRow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;margin:6px 0}
+#shellStatus{background:#022;padding:8px;min-height:20px;white-space:pre-wrap}
+#logEl{background:#111;color:#9c9;font-size:12px;max-height:160px;overflow:auto;text-align:left;white-space:pre-wrap;padding:8px}
+#playCtn{background:#000;line-height:0;text-align:center}
+#touchCtn{margin:0 auto;max-width:700px}
+#touchPad{max-width:700px;margin-left:auto;margin-right:auto}
+#padToast{background:#234;padding:8px;margin:4px 0}
+</style>
+</head>
+<body style="background:#111;color:#eee;font-family:monospace;max-width:700px;margin:0 auto;padding:12px">
+<div style="text-align:center;font-size:20px;font-weight:bold;color:#8f8;margin:2px 0 8px">NES MMC1 WASM Engine</div>
+<div id="statusEl">boot…</div>
+<div id="shellStatus">shell: stopped</div>
+<div id="padToast" hidden></div>
+<div class="shellRow">
+<label>pack <select id="packSel"><option value="stock">stock</option></select></label>
+<button id="editorBtn">Editor</button>
+<button id="packImportBtn">Import</button>
+<button id="packDelBtn">Delete</button>
+<input id="packInput" type="file" accept=".json,application/json" hidden>
+</div>
+<h3>ROM loader (L1)</h3>
+<div class="shellRow"><label>game <select id="gameSel"><option value="bm">Blaster Master</option><option value="fq">Fester's Quest</option><option value="jts">Journey to Silius</option><option value="ng">Ninja Gaiden</option><option value="cv2">Castlevania II: Simon's Quest</option></select></label><span id="romStatus">ROM status: ?</span></div>
+<div class="shellRow" style="font-size:12px;opacity:0.8"><span>Each game needs its own ROM file (never shipped with the app). Enhancements: BM entrance saves + FQ auto-saves/map/menus; editor covers BM/FQ/JTS/NG/CV2; Mesen works with all five games.</span></div>
+<button type="button" id="pickBtn" style="display:block;width:100%;background:#243;padding:16px;text-align:center;border:2px dashed #6c6;color:#eee;cursor:pointer">tap to pick ROM</button><input id="romInput" type="file" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden" aria-hidden="true" tabindex="-1">
+<div id="dropEl" style="margin-top:8px;padding:24px;text-align:center;border:2px dashed #666">…or drop ROM here</div>
+<div style="margin-top:8px"><button id="wipeBtn" style="padding:12px;font-size:16px">wipe cache</button></div>
+<details><summary>Pack info</summary>
+<pre id="metaEl" style="white-space:pre-wrap;background:#222;padding:8px;min-height:60px">no ROM yet</pre>
+</details>
+<pre id="probeEl" style="white-space:pre-wrap;background:#111;color:#8f8;padding:8px;min-height:20px">probe: pending...</pre>
+<h3>Video (L3)</h3>
+<div id="playCtn"><canvas id="gameCanvas" width="512" height="480" style="width:512px;height:480px"></canvas></div>
+<div id="touchCtn"></div>
+<div id="shellGrid">
+<button id="startBtn">Start</button>
+<button id="resetBtn">Reset</button>
+<button id="pauseBtn">Pause</button>
+<button id="stopBtn">Stop</button>
+</div>
+<div class="shellRow">
+<label>slot <select id="slotSel"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></label>
+<button id="saveBtn">Save</button>
+<button id="loadBtn">Load</button>
+<button id="shotBtn">Shot</button>
+<button id="reportBtn">Report</button>
+<button id="fileAccessBtn">Files</button>
+<button id="folderBtn">Folder</button>
+</div>
+<div class="shellRow">
+<button id="fsBtn">Fullscreen</button>
+<button id="installBtn" hidden>Install</button>
+</div>
+<details id="moviesCtn"><summary>Movies and replays</summary>
+<p style="font-size:14px">Movie records automatically while you play - tap Movie↓ to save it. Reset restarts instantly. Start begins play (tap = audio unlock). Movie up-arrow loads a replay: R Play/Pause/Restart/Stop control it (pause keeps a savestate and hands you manual control, Record captures a new take).</p>
+<div class="shellRow">
+<button id="movieBtn">Movie↓</button>
+<button id="movieLoadBtn">Movie↑</button>
+<input id="movieInput" type="file" accept=".json,application/json" hidden>
+</div>
+<div class="shellRow">
+<button id="rPlayBtn">R Play</button>
+<button id="rPauseBtn">R Pause</button>
+<button id="rRestartBtn">R Restart</button>
+<button id="rStopBtn">R Stop</button>
+<button id="recBtn">Record</button>
+</div>
+</details>
+<details id="settingsCtn"><summary>Settings</summary>
+<div class="shellRow"><b>Audio</b>
+<label>vol <input id="volumeInput" type="range" min="0" max="100" value="80" style="width:140px"></label>
+<button id="muteBtn">Mute</button>
+</div>
+<div class="shellRow"><b>Video</b>
+<label>scale <select id="scaleSel"><option value="integer">Integer</option><option value="fit">Fit</option><option value="fill">Fill</option><option value="stretch">Stretch</option></select></label>
+<label>size <select id="scaleFactorSel"><option value="auto">Auto</option><option value="1">1x</option><option value="2">2x</option><option value="3">3x</option><option value="4">4x</option></select></label>
+<label>filter <select id="filterSel"><option value="nearest">Nearest</option><option value="bilinear">Bilinear</option></select></label>
+</div>
+<div class="shellRow"><b>Controls</b>
+<label>engine <select id="engineSel"><option value="wasm">WASM port</option><option value="mesen">Mesen (accurate)</option></select></label>
+<label><input id="swapABInput" type="checkbox"> Swap A/B</label>
+<label><input id="swapXYInput" type="checkbox"> Swap X/Y</label>
+</div>
+<div id="keyRemapCtn"></div>
+<div id="padRemapCtn"></div>
+<div class="shellRow"><b>Touch</b>
+<label><input id="touchInput" type="checkbox"> Touch pad</label>
+<label>size <input id="touchSizeInput" type="range" min="0.75" max="1.5" step="0.25" value="1"></label>
+<label>opacity <input id="touchOpacityInput" type="range" min="0.2" max="1" step="0.1" value="1"></label>
+</div>
+</details>
+<pre id="logEl">log…</pre>
+<div id="editorCtn" hidden>
+<hr>
+<h3>Editor (P1 tile maps)</h3>
+<div class="shellRow">
+<label>level <select id="edLevelSel"></select></label><span id="edModeBadge"></span>
+<label><input type="radio" name="edMode" value="paint" checked> paint</label>
+<label><input type="radio" name="edMode" value="inspect"> inspect</label>
+<label><input id="edScrollChk" type="checkbox"> scroll overlay</label>
+</div>
+<div style="overflow:auto;max-height:60vh;border:1px solid #444"><canvas id="edMap"></canvas></div>
+<div class="shellRow"><label>brush block <input id="edBrush" type="number" min="0" value="0" style="width:90px"></label><span id="edCellInfo"></span></div>
+<div id="edInspector" style="text-align:left;background:#181818;padding:8px;white-space:normal"></div>
+<div class="shellRow"><span>V plane</span></div>
+<div id="edScrollV" style="overflow:auto"></div>
+<div class="shellRow"><span>H plane</span></div>
+<div id="edScrollH" style="overflow:auto"></div>
+<div id="edScrollHint" style="font-size:12px;color:#9c9"></div>
+<div class="shellRow"><span>bg palette (P2: click a slot, pick a color)</span><canvas id="edPal" height="24"></canvas></div>
+<div class="shellRow"><span>slot</span><span id="edPalSlots"></span><span id="edPalInfo"></span></div>
+<div id="edPalPick" style="text-align:left;max-width:560px"></div>
+<div class="shellRow"><span>CHR tiles (P2)</span></div>
+<div class="shellRow"><label>CHR bank <select id="edChrBank"></select></label><span id="edChrInfo"></span></div>
+<div style="overflow:auto;max-height:40vh;border:1px solid #444"><canvas id="edChrGrid" style="image-rendering:pixelated"></canvas></div>
+<div class="shellRow"><span>tile</span><canvas id="edChrTile" width="128" height="128" style="image-rendering:pixelated"></canvas><span id="edChrPrev"></span></div>
+<div class="shellRow"><span>ink</span><span id="edChrInk"></span><label>subpal <select id="edChrSub"><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label></div>
+<div class="shellRow"><span>import CHR</span><label>game <select id="edChrImpGame"><option value="bm">BM</option><option value="fq">FQ</option><option value="jts">JTS</option><option value="ng">NG</option></select></label><label>bank <select id="edChrImpBank"></select></label><button id="edChrImpBtn" title="Copy source bank tiles into current CHR bank (undoable)">Import -&gt; current bank</button><span id="edChrImpInfo"></span></div>
+<div class="shellRow"><canvas id="edChrImpPrev" width="128" height="128" style="image-rendering:pixelated;width:256px;height:256px;border:1px solid #444"></canvas></div>
+<div class="shellRow"><span>enemies (P3: spawn table for this level)</span><span id="edEnemyInfo"></span></div>
+<div id="edEnemyWarn" style="font-size:12px;color:#fc6;text-align:left"></div>
+<div style="overflow:auto;max-height:40vh;border:1px solid #444"><table id="edEnemyTbl" style="font-size:12px;margin:0 auto"></table></div>
+<div class="shellRow"><span>add spawn</span><label>type <input id="edEnemyType" type="number" min="0" max="127" value="0" style="width:56px"></label><label>x <input id="edEnemyX" type="number" min="0" max="255" value="80" style="width:56px"></label><label>y <input id="edEnemyY" type="number" min="0" max="255" value="68" style="width:56px"></label><button id="edEnemyAddBtn">Add record</button><span id="edEnemyBudget"></span></div>
+<div class="shellRow"><span>RE notes (6.4f physics + 6.4g behavior + doors)</span></div>
+<div id="edRENotes" style="font-size:11px;text-align:left;max-height:12vh;overflow:auto"></div>
+<div id="edDoorList" style="font-size:11px;text-align:left;max-height:12vh;overflow:auto"></div>
+<div class="shellRow"><span>sound (6.4e music-state machine, read-only)</span></div>
+<div id="edSoundNotes" style="font-size:11px;text-align:left;max-height:12vh;overflow:auto"></div>
+
+<div class="shellRow"><span>area entry songs (S2: bank-7 table, global per area&7)</span><span id="edAreaSongInfo"></span></div>
+<div style="overflow:auto;max-height:30vh;border:1px solid #444"><table id="edAreaSongTbl" style="font-size:12px;margin:0 auto"></table></div>
+<div class="shellRow"><span>song lookup</span><label>id <input id="edSoundId" type="text" size="4" value="2d" style="width:56px"></label><span id="edSoundOut" style="font-size:11px;text-align:left"></span></div>
+
+
+<div class="shellRow"><span>song browser (S3: bank-5 structure, read-only)</span></div>
+<div class="shellRow"><span>song</span><label>id <input id="edSongSel" type="text" size="4" value="6" style="width:56px"></label><span id="edSongOut" style="font-size:11px;text-align:left"></span></div>
+<div class="shellRow"><span>song pointer remap (S4: exact 2-byte word copy)</span></div>
+<div class="shellRow"><span>remap</span><label>id <input id="edPtrId" type="number" min="0" max="84" value="45" style="width:64px"></label><label>to <input id="edPtrTarget" type="number" min="0" max="84" value="84" style="width:64px"></label><span id="edPtrOut" style="font-size:11px;text-align:left"></span></div>
+
+<div class='shellRow'><span>request sites (S5: per-site LDA immediate, 1 byte each)</span><span id='edSiteInfo'></span></div>
+<div class='shellRow'><label>filter <input id='edSiteFilter' type='text' size='16' placeholder='e.g. 7:a30b or bomb' style='width:160px'></label></div>
+<div style='overflow:auto;max-height:30vh;border:1px solid #444'><table id='edSiteTbl' style='font-size:12px;margin:0 auto'></table></div>
+<div class='shellRow'><span>tank area songs (S5: LA124 table, 8 bytes)</span><span id='edTankInfo'></span></div>
+<div style='overflow:auto;max-height:20vh;border:1px solid #444'><table id='edTankTbl' style='font-size:12px;margin:0 auto'></table></div>
+<div class="shellRow"><span>type stats (P3c bank-6 / P3d bank-4 HP-damage, global per type)</span><span id="edStatInfo"></span></div>
+<div style="overflow:auto;max-height:30vh;border:1px solid #444"><table id="edStatTbl" style="font-size:12px;margin:0 auto"></table></div>
+<div class="shellRow"><label>pack name <input id="edPackName" type="text" size="24" placeholder="my level edit"></label><button id="edSaveBtn">Save as pack</button><button id="packExportBtn">Export</button><button id="packIpsBtn" title="IPS patch for real hardware/emulators (song-override sites are wasm-only and left out)">IPS↓</button><span id="edStatus"></span></div>
+</div>
+<div id="fqEditorCtn" hidden>
+<hr>
+<h3>FQ wave groups (C2: bank-6 spawn bytecode)</h3>
+<div id="fqSecWaves">
+<div class="shellRow"><span id="fqWaveInfo"></span></div>
+<div style="overflow:auto;max-height:50vh;border:1px solid #444"><table id="fqWaveTbl" style="font-size:12px;margin:0 auto"></table></div>
+<div class="shellRow"><span>wave schematic (lane / type / age / parity table)</span></div>
+<div style="overflow:auto;max-height:30vh;border:1px solid #444"><canvas id="fqWavePrev" style="image-rendering:pixelated"></canvas></div>
+</div>
+<div id="fqSecList">
+<div class="shellRow"><span id="fqListInfo"></span></div>
+<div style="overflow:auto;max-height:30vh;border:1px solid #444"><table id="fqListTbl" style="font-size:12px;margin:0 auto"></table></div>
+</div>
+<div id="fqSecEntities">
+<div class="shellRow"><span id="fqEntitiesInfo"></span></div>
+<div style="overflow:auto;max-height:30vh;border:1px solid #444"><table id="fqEntitiesTbl" style="font-size:12px;margin:0 auto"></table></div>
+</div>
+<div id="fqSecMaps">
+<div class="shellRow"><span id="fqMapsInfo"></span></div>
+<div class="shellRow"><label>map bank <select id="fqMapBank"></select></label><span>off</span><input id="fqMapOff" type="text" size="6" style="width:64px"><span>val</span><input id="fqMapVal" type="text" size="4" style="width:56px"><button id="fqMapSetBtn">set byte</button><span id="fqMapSelInfo"></span></div>
+<div style="overflow:auto;max-height:40vh;border:1px solid #444"><canvas id="fqMapCanvas" width="128" height="128" style="image-rendering:pixelated;width:512px;height:512px"></canvas></div>
+<div class="shellRow"><span id="fqMapsDecInfo"></span></div>
+<div style="overflow:auto;max-height:40vh;border:1px solid #444"><canvas id="fqMapDec" width="256" height="256" style="image-rendering:pixelated;width:512px;height:512px"></canvas></div>
+<div style="overflow:auto;max-height:30vh;border:1px solid #444"><table id="fqMapsTbl" style="font-size:12px;margin:0 auto"></table></div>
+</div>
+<div id="fqSecStats">
+<div class="shellRow"><span id="fqStatsInfo"></span></div>
+<div style="overflow:auto;max-height:30vh;border:1px solid #444"><table id="fqStatsTbl" style="font-size:12px;margin:0 auto"></table></div>
+</div>
+<div id="fqSecPal">
+<div class="shellRow"><span id="fqPalInfo"></span></div>
+<div style="overflow:auto;max-height:30vh;border:1px solid #444"><table id="fqPalTbl" style="font-size:12px;margin:0 auto"></table></div>
+</div>
+<div id="fqSecSound">
+<div class="shellRow"><span>song</span><select id="fqSongSel"></select><span id="fqSongInfo"></span></div>
+<div style="overflow:auto;max-height:30vh;border:1px solid #444"><table id="fqSongTbl" style="font-size:12px;margin:0 auto"></table></div>
+<div class="shellRow"><span>DMC samples (read-only, provisional extent)</span></div>
+<div style="overflow:auto;max-height:20vh;border:1px solid #444"><table id="fqDmcTbl" style="font-size:12px;margin:0 auto"></table></div>
+<div class="shellRow"><span>request sites (read-only: code immediates are baked into the wasm)</span></div>
+<div style="overflow:auto;max-height:20vh;border:1px solid #444"><table id="fqSiteTbl" style="font-size:12px;margin:0 auto"></table></div>
+</div>
+<div id="fqSecChr">
+<div class="shellRow"><span>CHR tiles (grayscale)</span></div>
+<div class="shellRow"><label>CHR bank <select id="fqChrBank"></select></label><span id="fqChrInfo"></span></div>
+<div style="overflow:auto;max-height:40vh;border:1px solid #444"><canvas id="fqChrGrid" style="image-rendering:pixelated"></canvas></div>
+<div class="shellRow"><span>tile</span><canvas id="fqChrTile" width="128" height="128" style="image-rendering:pixelated"></canvas></div>
+<div class="shellRow"><span>ink</span><span id="fqChrInk"></span></div>
+<div class="shellRow"><span>import CHR</span><label>game <select id="fqImpGame"><option value="bm">BM</option><option value="fq">FQ</option><option value="jts">JTS</option><option value="ng">NG</option></select></label><label>bank <select id="fqImpBank"></select></label><button id="fqChrImpBtn" title="Copy source bank tiles into current CHR bank (undoable)">Import -&gt; current bank</button><span id="fqChrImpInfo"></span></div>
+<div class="shellRow"><canvas id="fqChrImpPrev" width="128" height="128" style="image-rendering:pixelated;width:256px;height:256px;border:1px solid #444"></canvas></div>
+</div>
+<div class="shellRow"><label>pack name <input id="fqPackName" type="text" size="24" placeholder="my wave edit"></label><button id="fqSaveBtn">Save as pack</button><button id="fqExportBtn">Export</button><button id="fqIpsBtn" title="IPS patch for real hardware/emulators">IPS</button><button id="fqResetBtn">Reset</button><button id="fqUndoBtn">Undo</button><button id="fqRedoBtn">Redo</button><span id="fqEdStatus"></span></div>
+</div>
+<div id="jtsEditorCtn" hidden>
+<hr>
+<h3>JTS screen setup (C2: bank-7/2/3 records)</h3>
+<div id="jtsSecScreens">
+<div class="shellRow"><span id="jtsScreenInfo"></span></div>
+<div style="overflow:auto;max-height:50vh;border:1px solid #444"><table id="jtsScreenTbl" style="font-size:12px;margin:0 auto"></table></div>
+</div>
+<div id="jtsSecMaps">
+<div class="shellRow"><span id="jtsMapsInfo"></span></div>
+<div class="shellRow"><label>screen <select id="jtsScreenSel"><option value="0">0 title</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></label><span>entries 0-4 live-proven; 5+ ROM-only, not offered</span></div>
+<div class="shellRow"><span>bank0 off</span><input id="jtsMapOff" type="text" size="6" style="width:64px"><span>val</span><input id="jtsMapVal" type="text" size="4" style="width:56px"><button id="jtsMapSetBtn">set byte</button><span id="jtsMapSelInfo"></span></div>
+<div style="overflow:auto;max-height:40vh;border:1px solid #444"><canvas id="jtsMapDec" width="256" height="240" style="image-rendering:pixelated;width:512px;height:480px"></canvas></div>
+<div class="shellRow"><span id="jtsMapsDecInfo"></span></div>
+<div style="overflow:auto;max-height:30vh;border:1px solid #444"><table id="jtsMapsTbl" style="font-size:12px;margin:0 auto"></table></div>
+</div>
+<div id="jtsSecStats">
+<div class="shellRow"><span id="jtsStatsInfo"></span></div>
+<div style="overflow:auto;max-height:30vh;border:1px solid #444"><table id="jtsStatsTbl" style="font-size:12px;margin:0 auto"></table></div>
+</div>
+<div id="jtsSecChr">
+<div class="shellRow"><span>CHR tiles (grayscale)</span></div>
+<div class="shellRow"><label>CHR bank <select id="jtsChrBank"></select></label><span id="jtsChrInfo"></span></div>
+<div style="overflow:auto;max-height:40vh;border:1px solid #444"><canvas id="jtsChrGrid" style="image-rendering:pixelated"></canvas></div>
+<div class="shellRow"><span>tile</span><canvas id="jtsChrTile" width="128" height="128" style="image-rendering:pixelated"></canvas></div>
+<div class="shellRow"><span>ink</span><span id="jtsChrInk"></span></div>
+<div class="shellRow"><span>import CHR</span><label>game <select id="jtsImpGame"><option value="bm">BM</option><option value="fq">FQ</option><option value="jts">JTS</option><option value="ng">NG</option></select></label><label>bank <select id="jtsImpBank"></select></label><button id="jtsChrImpBtn" title="Copy source bank tiles into current CHR bank (undoable)">Import -&gt; current bank</button><span id="jtsChrImpInfo"></span></div>
+<div class="shellRow"><canvas id="jtsChrImpPrev" width="128" height="128" style="image-rendering:pixelated;width:256px;height:256px;border:1px solid #444"></canvas></div>
+</div>
+<div id="jtsSecPal" hidden>
+<div class="shellRow"><span id="jtsPalInfo"></span></div>
+<div style="overflow:auto;max-height:30vh;border:1px solid #444"><table id="jtsPalTbl" style="font-size:12px;margin:0 auto"></table></div>
+</div>
+<div id="jtsSecSound" hidden>
+<div class="shellRow"><span id="jtsSongInfo"></span></div>
+<div style="overflow:auto;max-height:30vh;border:1px solid #444"><table id="jtsSongTbl" style="font-size:12px;margin:0 auto"></table></div>
+</div>
+<div class="shellRow"><label>pack name <input id="jtsPackName" type="text" size="24" placeholder="my screen edit"></label><button id="jtsSaveBtn">Save as pack</button><button id="jtsExportBtn">Export</button><button id="jtsIpsBtn" title="IPS patch for real hardware/emulators">IPS</button><button id="jtsResetBtn">Reset</button><button id="jtsUndoBtn">Undo</button><button id="jtsRedoBtn">Redo</button><span id="jtsEdStatus"></span></div>
+</div>
+<div id="cv2EditorCtn" hidden>
+<hr>
+<h3>CV2 enemy stats (bank-1 tables + live per-type overrides)</h3>
+<div id="cv2SecStats">
+<div class="shellRow"><span id="cv2StatsInfo"></span></div>
+<div style="overflow:auto;max-height:30vh;border:1px solid #444"><table id="cv2StatsTbl" style="font-size:12px;margin:0 auto"></table></div>
+</div>
+<div id="cv2SecKinds">
+<div class="shellRow"><span id="cv2KindsInfo"></span></div>
+<div class="shellRow"><label>type <input id="cv2KindType" type="text" size="4" style="width:56px"></label><label>hp <input id="cv2KindHp" type="text" size="4" style="width:56px"></label><label>touch <input id="cv2KindTouch" type="text" size="4" style="width:56px"></label><button id="cv2KindSetBtn">set type</button><button id="cv2KindClrBtn">clear</button></div>
+<div style="overflow:auto;max-height:20vh;border:1px solid #444"><table id="cv2KindsTbl" style="font-size:12px;margin:0 auto"></table></div>
+</div>
+<div id="cv2SecSpawn">
+<div class="shellRow"><span id="cv2SpawnInfo"></span></div>
+<div class="shellRow"><label>area <select id="cv2SpawnArea"></select></label></div>
+<div style="overflow:auto;max-height:30vh;border:1px solid #444"><table id="cv2SpawnTbl" style="font-size:12px;margin:0 auto"></table></div>
+</div>
+<div class="shellRow"><label>pack name <input id="cv2PackName" type="text" size="24" placeholder="my cv2 edit"></label><button id="cv2SaveBtn">Save as pack</button><button id="cv2ExportBtn">Export</button><button id="cv2IpsBtn" title="IPS patch for real hardware and emulators">IPS</button><button id="cv2ResetBtn">Reset</button><span id="cv2EdStatus"></span></div>
+</div>
+<div id="ngEditorCtn" hidden>
+<hr>
+<h3>NG editors (stats/rooms/spawns/timelines/songs/chr)</h3>
+<div class="shellRow" id="ngTabBar"><button id="ngTabStats">stats</button><button id="ngTabRooms">rooms</button><button id="ngTabSpawns">spawns</button><button id="ngTabTimelines">timelines</button><button id="ngTabSongs">songs</button><button id="ngTabPal">pal</button><button id="ngTabAreas">areas</button><button id="ngTabChr">chr</button></div>
+<div id="ngSecStats">
+<div class="shellRow"><span id="ngDmgInfo"></span></div>
+<div style="overflow:auto;max-height:50vh;border:1px solid #444"><table id="ngDmgTbl" style="font-size:12px;margin:0 auto"></table></div>
+</div>
+<div id="ngSecRooms" hidden>
+<div class="shellRow"><span id="ngRoomInfo"></span></div>
+<div style="overflow:auto;max-height:50vh;border:1px solid #444"><table id="ngRoomTbl" style="font-size:12px;margin:0 auto"></table></div>
+<div class="shellRow"><span id="ngRoom1Info"></span></div>
+<div style="overflow:auto;max-height:30vh;border:1px solid #444"><table id="ngRoom1Tbl" style="font-size:12px;margin:0 auto"></table></div>
+</div>
+<div id="ngSecSpawns" hidden>
+<div class="shellRow"><span id="ngSpawnInfo"></span></div>
+<div style="overflow:auto;max-height:50vh;border:1px solid #444"><table id="ngSpawnTbl" style="font-size:12px;margin:0 auto"></table></div>
+<div class="shellRow"><span>kind-&gt;record pointers (C8: table @0x877D bank3, 85 kinds, fetch proven live)</span><span id="ngSpawnPtrInfo"></span></div>
+<div style="overflow:auto;max-height:30vh;border:1px solid #444"><table id="ngSpawnPtrTbl" style="font-size:12px;margin:0 auto"></table></div>
+</div>
+<div id="ngSecTimelines" hidden>
+<div class="shellRow"><label>timeline <select id="ngTimelineId"></select></label><span id="ngTimelineInfo"></span></div>
+<div style="overflow:auto;max-height:50vh;border:1px solid #444"><table id="ngTimelineTbl" style="font-size:12px;margin:0 auto"></table></div>
+</div>
+<div id="ngSecSongs" hidden>
+<div class="shellRow"><span id="ngSongInfo"></span></div>
+<div style="overflow:auto;max-height:22vh;border:1px solid #444"><table id="ngSongTbl" style="font-size:12px;margin:0 auto"></table></div>
+<div class="shellRow"><span id="ngPulseInfo"></span></div>
+<div style="overflow:auto;max-height:22vh;border:1px solid #444"><table id="ngPulseTbl" style="font-size:12px;margin:0 auto"></table></div>
+<div class="shellRow"><span id="ngTriInfo"></span></div>
+<div style="overflow:auto;max-height:22vh;border:1px solid #444"><table id="ngTriTbl" style="font-size:12px;margin:0 auto"></table></div>
+</div>
+<div id="ngSecAreas" hidden>
+<div class="shellRow"><span id="ngAreaInfo"></span></div>
+<div style="overflow:auto;max-height:30vh;border:1px solid #444"><table id="ngAreaTbl" style="font-size:12px;margin:0 auto"></table></div>
+<div class="shellRow"><span>sp2 @0xACC0 + sp3 @0xACF0 + fillT @0xAC90 (48 entries each, indexed by sub)</span></div>
+<div style="overflow:auto;max-height:14vh;border:1px solid #444"><table id="ngAreaSp2Tbl" style="font-size:12px;margin:0 auto"></table></div>
+<div style="overflow:auto;max-height:14vh;border:1px solid #444"><table id="ngAreaSp3Tbl" style="font-size:12px;margin:0 auto"></table></div>
+<div style="overflow:auto;max-height:14vh;border:1px solid #444"><table id="ngAreaFillTTbl" style="font-size:12px;margin:0 auto"></table></div>
+<div class="shellRow"><span>fill block @0x3200</span></div>
+<div style="overflow:auto;max-height:12vh;border:1px solid #444"><table id="ngAreaFillTbl" style="font-size:12px;margin:0 auto"></table></div>
+</div>
+<div id="ngSecPal" hidden>
+<div class="shellRow"><span id="ngPalInfo"></span></div>
+<div style="overflow:auto;max-height:30vh;border:1px solid #444"><table id="ngPalTbl" style="font-size:12px;margin:0 auto"></table></div>
+<div class="shellRow"><span>cinema pool (C6: bank-4 triple pool, 120 triples, scenes B-E proven live)</span><span id="ngCineInfo"></span></div>
+<div class="shellRow"><span>scene B preview</span><span id="ngCinePrev"></span></div>
+<div style="overflow:auto;max-height:30vh;border:1px solid #444"><table id="ngCineTbl" style="font-size:12px;margin:0 auto"></table></div>
+<div class="shellRow"><span>cinema scenes (C7: table @0xEE0, 14 scenes, scripts proven live)</span><span id="ngSceneInfo"></span></div>
+<div style="overflow:auto;max-height:30vh;border:1px solid #444"><table id="ngSceneTbl" style="font-size:12px;margin:0 auto"></table></div>
+<div class="shellRow"><span>script byte</span><label>scene <select id="ngSceneSel"></select></label><label>bank-off <input id="ngSceneOff" type="text" size="6" placeholder="0f8e"></label><label>val <input id="ngSceneVal" type="text" size="4" placeholder="00"></label><button id="ngSceneSetBtn">Set byte</button><span id="ngSceneByteInfo"></span></div>
+</div>
+<div id="ngSecChr" hidden>
+<div class="shellRow"><span>CHR tiles (grayscale)</span></div>
+<div class="shellRow"><label>CHR bank <select id="ngChrBank"></select></label><span id="ngChrInfo"></span></div>
+<div style="overflow:auto;max-height:40vh;border:1px solid #444"><canvas id="ngChrGrid" style="image-rendering:pixelated"></canvas></div>
+<div class="shellRow"><span>tile</span><canvas id="ngChrTile" width="128" height="128" style="image-rendering:pixelated"></canvas></div>
+<div class="shellRow"><span>ink</span><span id="ngChrInk"></span></div>
+<div class="shellRow"><span>import CHR</span><label>game <select id="ngImpGame"><option value="bm">BM</option><option value="fq">FQ</option><option value="jts">JTS</option><option value="ng">NG</option></select></label><label>bank <select id="ngImpBank"></select></label><button id="ngChrImpBtn" title="Copy source bank tiles into current CHR bank (undoable)">Import -&gt; current bank</button><span id="ngChrImpInfo"></span></div>
+<div class="shellRow"><canvas id="ngChrImpPrev" width="128" height="128" style="image-rendering:pixelated;width:256px;height:256px;border:1px solid #444"></canvas></div>
+</div>
+<div class="shellRow"><label>pack name <input id="ngPackName" type="text" size="24" placeholder="my damage edit"></label><button id="ngSaveBtn">Save as pack</button><button id="ngExportBtn">Export</button><button id="ngIpsBtn" title="IPS patch for real hardware/emulators">IPS</button><button id="ngResetBtn">Reset</button><button id="ngUndoBtn">Undo</button><button id="ngRedoBtn">Redo</button><span id="ngEdStatus"></span></div>
+</div>
+<script>
+// In-app origins (WebView wrapper) must NEVER be SW-controlled: the wrapper
+// serves COOP/COEP/CORP itself, and a stale SW breaks cross-origin isolation.
+var INAPP = /[?&]inapp=1/.test(location.search); window.__INAPP = INAPP; if (INAPP) {
+  if ("serviceWorker" in navigator) {
+    if (navigator.serviceWorker.controller) {
+      navigator.serviceWorker.getRegistrations().then(function (rs) { rs.forEach(function (r) { r.unregister(); }); setTimeout(function () { location.reload(); }, 500); }).catch(function () {});
+    } else {
+      navigator.serviceWorker.getRegistrations().then(function (rs) { rs.forEach(function (r) { r.unregister(); }); }).catch(function () {});
+      if (window.caches) { caches.keys().then(function (ks) { ks.forEach(function (k) { caches.delete(k); }); }).catch(function () {}); }
+    }
+  }
+} else if ("serviceWorker" in navigator) {
+  window.addEventListener("load", function () {
+    navigator.serviceWorker.register("sw.js").catch(function (e) {
+      console.log("[BM] sw: " + e);
+    });
+  });
+}
+</script>
+
+<script>
+setInterval(function(){try{var p=document.getElementById("probeEl");if(!p)return;if(!window.__INAPP){p.hidden=true;return;}if(window.__bmLastReport){var t=String(window.__bmLastReport).slice(-1500);if(p.__t!==t){p.__t=t;p.textContent=t;}}}catch(e){}},1500);
+</script>
+<script src="src/core/mesen/mesen.js"></script>
+<script type="module" src="src/app.js"></script>
+</body>
+</html>
