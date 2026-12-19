@@ -14,7 +14,7 @@
 // by the mesen smoke page: MESEN-SMOKE-PASS ... det+bootdet).
 //
 // ROM bytes are rebuilt from the pack (header: meta.mapper/meta.mirror/
-// meta.format + prg/chr banks). Blaster Master only needs mapper 1;
+// meta.format + prg/chr banks). Ninja Gaiden needs mapper 1;
 // battery/trainer packs are rejected by the builder anyway.
 //
 // The wasm glue (src/core/mesen/mesen.js, classic script, sets

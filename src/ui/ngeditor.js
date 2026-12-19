@@ -775,7 +775,7 @@ async function renderNgImpPrev() {
       bs.appendChild(o);
     }
   }
-  var g = gs ? (gs.value || "ng") : "bm";
+  var g = gs ? (gs.value || "ng") : "ng";
   var sb = bs ? (bs.value | 0) : 0;
   var srcBytes = null;
   try { srcBytes = await ngImpSourceChr(g); } catch (e) { srcBytes = null; }
@@ -808,7 +808,7 @@ function ngChrEditsFromBank(srcBankBytes) {
 async function doNgChrImport() {
   var gs = el("ngImpGame"), bs = el("ngImpBank");
   var info = el("ngChrImpInfo");
-  var g = gs ? (gs.value || "ng") : "bm";
+  var g = gs ? (gs.value || "ng") : "ng";
   var sb = bs ? (bs.value | 0) : 0;
   var dest = S ? (S.chrBank | 0) : 0;
   var srcBytes = null;

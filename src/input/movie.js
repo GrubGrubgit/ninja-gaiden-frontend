@@ -29,7 +29,7 @@ export function makeMovieV2(pads, romCrc, opts) {
   return {
     app: "ng-movie", v: 2, rom: String(romCrc), frame: b.length, start: start,
     anchorHash: o.anchorHash != null ? String(o.anchorHash) : null,
-    engine: o.engine || "unknown", game: o.game || "bm",
+    engine: o.engine || "unknown", game: o.game || "ng",
     pack: o.pack != null ? String(o.pack) : "unknown",
     packCrc: o.packCrc != null ? String(o.packCrc) : "unknown",
     pads: encodePads(b)
@@ -48,7 +48,7 @@ export function parseMovie(o) {
     packCrc: o.packCrc != null ? String(o.packCrc) : "unknown",
     version: o.v, start: start,
     anchorHash: o.v === 2 && o.anchorHash != null ? String(o.anchorHash) : null,
-    engine: o.v === 2 ? String(o.engine || "unknown") : "unknown", game: o.game != null ? String(o.game) : "bm"
+    engine: o.v === 2 ? String(o.engine || "unknown") : "unknown", game: o.game != null ? String(o.game) : "ng"
   };
 }
 // APK bridge: BMApk.saveMovie returns a status string ("saved ..." or
@@ -121,7 +121,7 @@ export async function replayMovie(host, pads, onProgress) {
   return host.frame();
 }
 // Cross-engine replay policy (pure, headless-tested): anchor hashes are
-// engine-LOCAL (wasm bm_hash vs mesen frame FNV), so they are only
+// engine-LOCAL (wasm ng_hash vs mesen frame FNV), so they are only
 // comparable within the recording engine. ROM crcs are engine-independent.
 export function sameEngineForAnchor(movieEngine, currentEngine) {
   return !movieEngine || movieEngine === "unknown" || movieEngine === currentEngine;

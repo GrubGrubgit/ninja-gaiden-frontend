@@ -1,24 +1,70 @@
-## DONE 2026-12-13 -- REVERT Pad toggle button + RELEASE 0.7.2 + FULL PAGE SYNC (device 0e25a7d, page == device @ 0e25a7d shipped files)
-- 0.7.1 button was an unasked duplicate of the Settings checkbox. Backed out 3194242: commits 3842735 (revert) + 0e25a7d RELEASE 0.7.2 (VERSION only; www 102 entries + page.zip rev 0e25a7d 89 files sha fc0f036e...) + NOTE (this record), all pushed, ls-remote == HEAD. Page sync: index.html (-1 line) + src/app.js + PACKAGING (0.7.2/0e25a7d) + MANIFEST, sha-verified both ends. Live-verified: boots www v0.7.2, no Pad button, pad default-on present, zero errors.
-## DONE 2026-12-13 -- touch Pad toggle button + RELEASE 0.7.1 + FULL PAGE SYNC (device f6ce791, page == device @ f6ce791 shipped files)
-- Open item: on short viewports the fixed touch pad covered header/status with the off-switch buried in collapsed Settings. Canonical fix: always-visible Pad on/off button in top shell row, two-way synced with Settings checkbox, same prefs/remountTouchPad path; zero behavior change otherwise.
-- Commits (pushed, ls-remote == HEAD f6ce791): 3194242 unit (index.html button + app.js wiring/sync + comment) + f6ce791 RELEASE 0.7.1 (VERSION only; www 102 entries + page.zip rev f6ce791 89 files sha 86ef4b30...). Page sync: index.html (+1 line) + src/app.js + PACKAGING (0.7.1/f6ce791) + MANIFEST, stage-sha verified pre-transfer, written-sha verified post-transfer. Live-verified: boots www v0.7.1 git f6ce791, Pad toggles both ways + Settings two-way sync, 390x400 no-cover when off, zero errors.
-## DONE 2026-12-12 -- BM 6.4e sound TBD song sites CLOSED + RELEASE 0.6.35 + FULL PAGE SYNC (device 32d0af4 note-pending, page bundle rev 2f7b306)
-- 14 ROM-byte-pinned TBD sites: 6 LIVE (sentinel-override causal det-x2: AA4D $20, BB0D $31, B8D0 $4C, 9EA0 $23, 9EDC $25, 9F33 $27), 2 EXCLUDED in-route (9F56, 9FAD), 6 unreached w/ exact gate decodes (A31E/A33B $1D, A164 $43, BB68 $32, 9E4F $41, 9E79 $44). Nearest-DUN-table attribution retired (shared subs called across table boundaries).
-- s9ea0 pin fix: sentinel song $50 stretches driver queue ~4f, so tail transitions shift; checkRoute now compares prefix through last orig-id frame + exact site-frame mapping (all 6 LIVE routes use the same gate).
-- Shipped: src/pack/sound.js notes (15+/12-, 0 TBD, 110 sites) + NEW tools/verify-sound-tbd.mjs (49 PASS). Neighbors ALL-GREEN: 6.4e 54, s6 33, gaps 80. No wasm/index.html changes.
-- Commits (pushed, ls-remote == HEAD): 2f7b306 (unit) + 32d0af4 (RELEASE 0.6.35, VERSION only; www 100 entries + page.zip rev 2f7b306 87 files sha 1ceba0cc...). Page sync: sound.js (15719B sha 4025ed22...) + PACKAGING (0.6.35/2f7b306) + MANIFEST, sha-verified 87/87, page_from_git 32d0af4. Live-verified: boots www v0.6.35, BM stats ok, zero errors.
-## DONE 2026-12-12 -- BM t57 walker A/B/C/D CLOSED + RELEASE 0.6.34 + FULL PAGE SYNC (device note-commit, page bundle rev 96906fc; shipped model files match unit 08bb2bf)
-- Frames: top row fixed $20/$50 $10/$40 $15/$40; bottom A $30/$10 $0c/$40 $40/$10, B $40/$10 $0c/$40 $30/$50, C $30/$50 $0c/$40 $50/$10, D $50/$10 $0c/$40 $30/$10. Single-walker B0 run shows A(f900-901)->B(f902-903)->C(f904-906)->D(f907-909)->A(f910-911), trap-free det-x2, HP 255. Raw dy7/8/9 OAM-row shear is normalized to dy8. Inherited stale top-left $40 marker attr corrected to live $50; markers still render frame A.
-- Shipped: enemies.js exact frame model (duplicate 0x03 entry consolidated), verify-pack-gaps d57 pin updated to exact frame A, NEW tools/verify-pack-t57.mjs (15 PASS: 5 model + cook + trap-free/det-x2/slot-HP + 5 live frames). Neighbors ALL-GREEN: gaps 80/0, p3 43, p3b 27, p3c 25, p3d 27, editors fqjts/maps/render/stats + ngeditor. No wasm/index.html changes.
-- Commits (pushed, ls-remote == HEAD): 08bb2bf (unit) + 96906fc (RELEASE 0.6.34, VERSION only; www 100 entries + page.zip rev 08bb2bf 87 files sha 17e3dadbdfddb155cab9771903e36e81e1da04ebe2e36cf05cae1a0e1a245d0d) + NOTE. Page sync: enemies.js (42057B sha 9d2321e2...) + PACKAGING (0.6.34/08bb2bf) + MANIFEST, sha-verified 87/87, page_from_git 96906fc. Live-verified: boots www v0.6.34 git 96906fc, BM stats ok/errors[].
-## DONE 2026-12-12 -- NG CHR per-area roles CLOSED + RELEASE 0.6.33 + FULL PAGE SYNC (device note-commit, page == device @ d904802 shipped files)
-- CHR roles: chr1 = 16 every area (sprite bank); chr0 staged per area (bg bank), settled by f9600, stable through f10100; mmc = 0x30 constant. f9000 shows transitional room-1 bank 8. Death-transits keep stale banks (A=15 keeps 12 in (14,27); A=7 keeps 8 in (6,11)). 8 distinct bg banks for 22 areas. ng_snap chr0/chr1 fields (stage+4131/4132) are the observable.
-- Shipped: ngchr.js NGCHR_AREA (22) + NGCHR_MMC + role labels (auto-flow into editor CHR bank dropdown), NEW tools/verify-ngchr.mjs (79 PASS: statics + settled/det-x2 x23 areas), verify-ngeditor 2 pins updated to closed state. Neighbors ALL-GREEN (ngeditor). No wasm/index.html changes.
-- Commits (pushed, ls-remote == HEAD): d904802 (unit) + 45382e1 (RELEASE 0.6.33, VERSION only; www 100 entries + page.zip rev d904802 87 files sha 4d408948a3ff65e8d4a1945e84d5cb609881e56f6c5c39670cb6f8d0366f44e8) + NOTE (release-note w/ zip sha). Page sync: ngchr.js + PACKAGING + MANIFEST, sha-verified 87/87, page_from_git d904802. Live-verified: boots www v0.6.33 git d904802, zero errors.
-## DONE 2026-12-12 -- NG song stage-map + title song CLOSED + RELEASE 0.6.32 + FULL PAGE SYNC (device note-commit, page == device @ dc05c21 shipped files)
-- Stage map: every area A installs stream table[AFC6[A]-1] at entry (exact f8942, all 22 areas + natural room-1, trap-free det-x2; X=0 slot0, Y=(seed-1)*2). Same-stream areas share IDENTICAL pulse/tri APU digests (f8960-9200 idle windows); 11 distinct streams -> 11 distinct digests, zero collisions. 11 area songs mapped.
-- Title song = song 2 ($882B, idx1): installed f221/224/419 title phase + f666 game-start frame; title audio f400-660 precedes any area stream (area-0 $8844 installs E526 f667). Corrects old stage-1-1 attribution. $9F4F (idx41) = menu one-shot (single f421 install, never looped). $877D table shared with spawn records (85 entries; songs = first 32).
-- Shipped: ngsongs.js NGSONG_STAGE (22) + NGSONG_TITLE/JINGLE + ngSongAreas + header corrections, ngeditor songs tab areas column (title tag on song 2), verify-ngsongs +89 live pins (127 PASS: 18 statics + entry map + digests + boot/title-audio). Neighbors ALL-GREEN (ngeditor). No wasm/index.html changes.
-- Commits (pushed, ls-remote == HEAD): dc05c21 (unit) + 86c2c71 (RELEASE 0.6.32, VERSION only; www 100 entries + page.zip rev dc05c21 87 files sha f8f986f855b18d63e0ba826feeea97adee45d31c793a299242088fcb494cb0ae) + NOTE (release-note w/ zip sha). Page sync: ngsongs.js + ngeditor.js + PACKAGING + MANIFEST, sha-verified 87/87, page_from_git dc05c21. Live-verified: boots www v0.6.32 git dc05c21, zero errors.
-- Still OPEN in NG scope: CHR per-area roles (ngchr.js), song stream language internals (L825A/L8266), JTS attrs forward simulator (low value), FQ wave knob force-only (by design).
+# CURRENT_TASK - ninja session (NG standalone release track)
+
+Session: ninja, sid sess-20261219-052712-6bca (Bridge __tdBox execR,
+absolute Termux paths; real HOME=/data/data/com.termux/files/home).
+Owner track: ng-disasm/ + ng-recomp/ + this fork (~/ninja-gaiden-frontend).
+bm-wasm track owns def7 root + def7/frontend (read-only here); nes-core
+read-only shared core (no needs flagged this session).
+
+## Remote
+GrubGrubgit/ninja-gaiden-frontend (PRIVATE), gh authenticated as
+GrubGrubgit (HOME=real; token never printed). Commits:
+- 9b81c37 baseline: fork as received (292 tracked files; APK/pyc excluded)
+- 01c682d strip: NG-only src/index (-15204 lines src)
+- 8263a92 build: standalone ng build + packaging (-13314 lines tools)
+- docs commit follows (this file). ls-remote == HEAD verified each push.
+
+## Inventory findings (as received, 301 files)
+- src/games.js: bm/fq/jts/ng/cv2 registry (no z2 entry anywhere in src).
+- src/core: bm_api.c/bm_spike.c, fq_api.c/fq_enhance.c, jts_api.c,
+  cv2_api.c, ng_api.c; generic host.js prefix dispatch + mesen core.
+- src/pack: NG models ng{area,chr,cine,pal,rooms,scene,songs,spawn,stats}
+  + shared builder/reader/store/overlay/chr/tiles/ips/exportdl; BM libs
+  (levels/enemies/doors/world/minimap/gaps/sound/songs/lib-bm/library/...)
+  and fq*/jts*/cv2stats per-game packs.
+- src/ui: ngeditor (kept) + editor.js BM (exports chrImportBankLabel used
+  by ngeditor), fqeditor/jtseditor/cv2editor, enhance.js (BM+FQ), tweaks.js
+  (BM/FQ/JTS/NG sections), prefs/report/shell/pwa generic.
+- tools: build_{game(bm),fq,jts,ng,cv2,dbg,spike}.sh all wiring
+  ../<game>-recomp relative paths; apu_vendor derived ng-recomp+nes-core
+  from fork parent (broken standalone); ~90 verify-* suites, ng-* probes.
+- android/Cordova: BM-Web identity, dev.bmweb.frontend, 5-wasm APK
+  packaging (make-www + apk_build both required all five wasms).
+- Docs SPEC/PLAN/README/PLAN-EDITOR were BM-centric multi-game texts.
+
+## Strip list (done)
+- Registry NG-only; host ng stats only (bm siteovr, fq/jts/cv2 stats gone);
+  overlay stats ng-only; store NG key formats preserved, entrance/visits
+  removed; prefs key ninja-gaiden-prefs-v1, game default ng, settings
+  push/pull deliberate no-ops (NG engine has no setting store); DB
+  ninja-gaiden-frontend (fresh namespace, no cache migration).
+- Deleted: 6 core adapters, 29 pack files, 5 ui files (editor/enhance/
+  fq/jts/cv2 editors), 110 tool files. chrImportBankLabel extracted to
+  src/ui/chrimport.js; tiles.js trimmed to palette+chrBankBytes/decodeTile;
+  tweaks NG-only (helpers + Redux section); report snap via prefix dispatch
+  (was hardcoded bm_snap), ngbug/ngmovie/ngshot/ng-pack filenames;
+  movie parser accepts legacy bm-movie. window.NG added (window.BM alias
+  kept). index: other editor containers + game picker removed.
+- Retained internal names (invisible compat): window.BM object, BMApk
+  Android bridge, __bmLastReport probe (Bridge-facing), bm-movie parse.
+
+## Build retool + verification (done)
+- build_ng.sh: NG_RECOMP/NES_CORE env > sibling > canonical def7 tree;
+  reads ng-recomp lift bank{3..7}.c + runtime.h, nes-core nes_runtime.h.
+  apu_vendor.py NG-only, same resolution. Canonical trees read-only.
+- Clean: rm -rf build && HOME=real sh tools/build_ng.sh -> ng.wasm
+  1152360B (160 exports). wasm-smoke ok. verify-ng-a ALL-GREEN (det
+  K=600 x2, tapes trap-free, video nz=86316, redux/twist values).
+- verify-ngeditor ALL-GREEN; verify-shell-b (new NG suite) 19 PASS;
+  test_pure PASS; verify-pack-ngstats PASS lines; make-www OK (66
+  entries, ng.wasm only, v1.0.0).
+
+## Pending
+- Full NG verify set re-run before any release tag (verify-ng-* suites
+  beyond the subset run here; several need device ROM/tape fixtures).
+- Browser headless NG boot smoke (tools/headless.sh NG-HEADLESS-READY)
+  + Cordova APK on-device build/install smoke (packaging wired, not run).
+- Mesen parity spot-check (verify-mesen-ng.mjs) on device.
+- Note: l2ensurePackForTest/headless L6 browser self-tests are legacy
+  BM-tuned frame scripts (oracle pixels) - not NG acceptance; NG gates
+  are the node verify-ng-* suites. Revisit if headless browser gate wanted.

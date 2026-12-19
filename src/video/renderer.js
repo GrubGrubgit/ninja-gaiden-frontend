@@ -1,5 +1,5 @@
 // L3 WebGL renderer: uploads the 256x240 RGBA guest framebuffer (SPEC
-// section 5 bm_video_ptr path: CHR/palette/scroll/OAM compositing already
+// section 5 ng_video_ptr path: CHR/palette/scroll/OAM compositing already
 // happened in the C adapter, oracle-verified) and presents it with scaling
 // + filter modes. No game code; consumes video bytes only.
 // Modes: scale integer|fit|fill|stretch, filter nearest|bilinear.

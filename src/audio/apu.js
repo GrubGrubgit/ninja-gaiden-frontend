@@ -1,5 +1,5 @@
 // src/audio/apu.js -- live NES APU: native voice synthesis from the engine
-// register stream (SPEC section 5 bm_audio_read path). No samples, no PCM
+// register stream (SPEC section 5 ng_audio_read path). No samples, no PCM
 // assets, no invented tunes: pulse1/pulse2/triangle/noise/DMC + frame
 // sequencer driven by real $4000-$4017 writes with CPU-cycle timestamps.
 // Cycle-exact inter-event timing; timers advanced in bulk per sample with
