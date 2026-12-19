@@ -68,3 +68,66 @@ GrubGrubgit (HOME=real; token never printed). Commits:
 - Note: l2ensurePackForTest/headless L6 browser self-tests are legacy
   BM-tuned frame scripts (oracle pixels) - not NG acceptance; NG gates
   are the node verify-ng-* suites. Revisit if headless browser gate wanted.
+
+## 2026-12-19 assembly + SRAM phase (owner direction)
+- GitHub visibility: GrubGrubgit/ninja-gaiden-frontend PRIVATE -> PUBLIC
+  (gh repo edit --visibility public --accept-visibility-change-consequences,
+  owner-approved; verified visibility=PUBLIC after flip).
+- Assembly verification in progress: remaining verify-ng-* batch
+  (build/verify-batch.log), Mesen parity spot-check, browser boot +
+  editor surface via tools/verify-sram-browser.mjs (headless Chromium,
+  assembled build), Cordova APK build from fork.
+- SRAM design (owner spec: SRAM replaces continues, autosave per stage,
+  death/game-over restores autosave, survives page reload):
+  * ng_api.c: export ng_wram_ptr/ng_wram_size (trio fq/jts pattern);
+    ng_boot no longer memsets sram/wram (sticky across boot like
+    fq/jts; host batteryRestore-before-boot now live on NG wasm).
+    No ng-recomp change needed: wram is the nes-core buffer aliased
+    as sram in ng-recomp runtime.h, visible to the adapter TU.
+  * Stage autosave = deterministic replay anchor (SPEC: whole-memory
+    restore is NOT used; save slots already prove spawn+replay exact):
+    {stage, frame, hash, pads} persisted via store.js
+    saveSramAutosave/loadSramAutosave (key sram-auto::ng::<crc>, IDB
+    saves store, trio battery-store pattern).
+  * Triggers (host.js _sramTick, armed only in step()): stage key =
+    ram $6D | $6E<<8 sampled per frame; player HP = $8C (empirical:
+    0->10h at gameplay entry f995, 10h->0 at deaths f3335/3394/3458/
+    3544 on the ng-skip tape; $6D/$6E constant 0 in stage 1-1).
+    Capture on first HP-nonzero frame for a new stage key (incl.
+    stage 1-1 entry) or stage-key change while HP nonzero.
+    Death = HP nonzero->0 with key == autosave stage: queue restore;
+    step() then respawns + replays autosave pads + hash-compares
+    (throws sram-restore-mismatch loudly). Death anim/game-over card/
+    continue flow never runs. Suppressed during load()/restore replay.
+  * Reload: spawn loads autosave from IDB (host._loadSramAutosave);
+    BM.sramRestore()/sramInfo() exposed for shell + tests.
+  * Verification: tools/verify-sram-browser.mjs (capture, death
+    restore frame/hash equality, reload restore, editor surface).
+
+  CORRECTION (probe-sram5, empirical): $8C is player-state (hit/death cycles), $65 is HP (damage decrements), $76 is lives (2->1 @f4747, 1->0 @f6415 on the ng-skip tape; init 0->2 @f843 pre-activation). Death trigger implemented as lives-$76 change while activated (NOT $8C); $8C nonzero is only the gameplay-active gate for capture.
+
+## Assembly verification results (2026-12-19, this phase)
+- verify-ng-a/bar/bosses/dmc/ngacts/ngapu/ngareas/ngchr/ngcine/
+  ngeditor/ngrooms/ngrooms-d7/ngscene/ngsongs/ngspawn/ngstats/
+  room1-replay/tas/pack-ngstats ALL-GREEN; verify-shell-b 19 PASS;
+  test_pure PASS. Two fork-port tool fixes made en route:
+  verify-ngapu wasm path (def7 frontend/build -> fork build/) and
+  verify-ng-parity native include (absolute nes-core path) + its
+  NGRECOMP/NG_SCRATCH env run: ALL-GREEN, ram bit-exact vs native.
+- verify-mesen-ng: NG core proof PASS (determinism x2, video, audio,
+  snapshot save/restore exact, both ROMs); 4 stale multi-game
+  assertions adapted to fork NG-only semantics -> ALL-GREEN 33 checks.
+- Baseline batch suites ran on pre-SRAM wasm; ng-a/ngeditor/shell-b/
+  pack-ngstats/test_pure re-run ALL-GREEN on SRAM wasm (1152401B,
+  162 exports). wasm-smoke ok.
+- Browser assembled build (tools/verify-sram-browser.mjs, headless
+  Chromium + serve.js): NG-A-PASS in-page boot; SRAM capture stage 0
+  f1003; death restore frame/hash exact, lives=2; full reload ->
+  IDB autosave restore frame/hash exact; ROM picker -> NG editor
+  opens (52 stats rows, visible); console clean. SRAM-BROWSER-PASS.
+  Shots build/sram-gameplay.png + build/sram-editor.png (richly
+  rendered per pixel stats). Runs 1-2 were externally killed under
+  memory pressure (run1: all PASS except post-restore lives=null,
+  since fixed by resampling in _restoreSramAutosave; run3: PASS).
+- Cordova APK: make-www OK (66 entries, ng.wasm 1152401B); on-device
+  cordova-build.sh run in background (see build/logs/).

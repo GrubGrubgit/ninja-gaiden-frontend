@@ -102,11 +102,34 @@ the wasm build is the primary, shipped-by-default path.
 - Save/load = REPLAY, exact by determinism: `saveSlot` stores
   `{v:2, engine, game, frame, hash, pads[], pack, packCrc}`; load =
   fresh instance + fast-forward the pad log, then hash-compare (mismatch
-  throws loudly). Battery WRAM hooks (8KB cart image per ROM-CRC, restore
-  at spawn / flush when dirty) exist in the host but no-op on the NG wasm
-  path today (ng_api.c exports no ng_wram_ptr); Mesen owns ROM SRAM there.
+  throws loudly).
+- Battery WRAM (trio S2 pattern): `ng_wram_ptr`/`ng_wram_size` exported
+  by the adapter; `ng_boot` does not clear WRAM (fq/jts parity), so the
+  host battery hooks (8KB cart image per ROM-CRC in IDB, restore at
+  spawn before boot, flush when dirty every ~600 consumed frames) are
+  live on the NG wasm path. NG itself barely touches $6000-$7FFF; the
+  image is effectively inert but the hooks are no longer no-ops.
   Whole-memory restore is NOT used (JSPI continuations cannot be
   serialized; stale locals diverge).
+- SRAM stage autosave (replaces the continue system; wasm path):
+  `GameHost._sramTick` runs per armed `step()` frame (live shell path
+  only; suppressed during save-load/movie replay). Stage key = ram
+  $6D | $6E<<8 (0-based stage-in-act | act); gameplay-active gate =
+  player-state byte $8C nonzero; lives = $76, player HP = $65
+  (empirical, ng-skip tape: $76 init 0->2 pre-gameplay, deaths are
+  $76 decrements; $8C cycles on hits and is NOT a death signal).
+  Capture (stage entry): first active frame for a new stage key -
+  replay anchor {stage, frame, hash, pads} persisted via
+  `saveSramAutosave` (IDB key `sram-auto::ng::<crc>`). Death/game-over:
+  a lives decrement while the key matches the autosave queues a
+  restore; the step ends, then fresh spawn + fast-forward the autosave
+  pads + hash-compare (mismatch throws `sram-restore-mismatch`). The
+  death anim, game-over card, and continue flow never run, so no life
+  or continue is consumed. The autosave reloads from IDB at spawn and
+  survives full page reloads (`BM.sramRestore()` / `BM.sramInfo()`).
+  Verified in assembled Chromium: `tools/verify-sram-browser.mjs`
+  (capture f1003 stage 0, death restore frame/hash exact, lives back
+  at 2, post-reload restore exact, editor surface, console clean).
 - Determinism (acceptance): `node tools/verify-ng-a.mjs` - two boots,
   identical per-frame snap hashes over K=600, tape runs trap-free
   (no-input + ng_start.tape K=1600), video nonblank, Redux/tweak export

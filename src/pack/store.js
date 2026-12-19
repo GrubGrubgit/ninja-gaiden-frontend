@@ -164,3 +164,38 @@ export async function loadWram(game, crc) {
   db.close();
   return d || null;
 }
+
+// NG SRAM stage autosave (replaces the continue system): deterministic
+// replay anchor captured at each stage entry. Shape: {v:1, kind:'sram-auto',
+// game:'ng', crc, stage, frame, hash, pads:[...], savedAt}. Restore =
+// fresh spawn + fast-forward pads to frame, then hash-compare (the
+// same replay contract as save slots; see host.js restoreSramAutosave).
+// Keyed apart from battery/wram and manual slots, per ROM crc.
+export function sramAutoKey(game, crc) {
+  var g = 'ng';
+  if (typeof game === 'string' && game && game !== 'bm' && /^[A-Za-z0-9-]+$/.test(game)) g = game;
+  var c = String(crc == null ? '' : crc);
+  if (!/^[A-Za-z0-9-]+$/.test(c)) c = 'unknown';
+  return 'sram-auto::' + g + '::' + c;
+}
+export async function saveSramAutosave(game, crc, data) {
+  var key = sramAutoKey(game, crc);
+  if (/::unknown$/.test(key)) throw new Error('sram-crc:unknown');
+  var rec = { v: 1, kind: 'sram-auto', game: (typeof game === 'string' && game) ? game : 'ng', crc: String(crc), stage: data.stage | 0, frame: data.frame | 0, hash: String(data.hash), pads: Array.from(data.pads || []), savedAt: new Date().toISOString() };
+  const db = await openDb();
+  await tx(db, STORES.saves, 'readwrite', s => s.put(rec, key));
+  db.close();
+  return rec;
+}
+export async function loadSramAutosave(game, crc) {
+  const db = await openDb();
+  const d = await tx(db, STORES.saves, 'readonly', s => s.get(sramAutoKey(game, crc)));
+  db.close();
+  if (!d || d.kind !== 'sram-auto' || !Array.isArray(d.pads)) return null;
+  return d;
+}
+export async function clearSramAutosave(game, crc) {
+  const db = await openDb();
+  await tx(db, STORES.saves, 'readwrite', s => s.delete(sramAutoKey(game, crc)));
+  db.close();
+}

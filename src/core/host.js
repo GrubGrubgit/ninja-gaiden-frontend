@@ -20,7 +20,7 @@
 // prefix (ng_*). Exports the engine lacks are optional with silent
 // fallbacks (audio_read silent when missing; trap_code reports 0).
 
-import { saveSlot, loadSlot, saveWram, loadWram, wramDirty } from "../pack/store.js";
+import { saveSlot, loadSlot, saveWram, loadWram, wramDirty, saveSramAutosave, loadSramAutosave } from "../pack/store.js";
 var VW = 256, VH = 240;
 var VBYTES = VW * VH * 4;
 export function GameHost(def) {
@@ -42,6 +42,20 @@ export function GameHost(def) {
   this._pending = [];
   this._fatal = null;
   this._wramCache = null;
+  this._sram = null;
+  this._sramPrevHp = 0;
+  this._sramPrevLives = -1;
+  this._sramLives = null;
+  this._sramKey = null;
+  this._sramHp = null;
+  this._sramActivated = false;
+  this._sramArm = false;
+  this._sramSuppress = false;
+  this._sramRestoring = false;
+  this._sramQueued = false;
+  this._sramCaptures = 0;
+  this._sramRestores = 0;
+  this.onSramEvent = null;
 }
 GameHost.prototype.fn = function (n) { return this.def.prefix + '_' + n; };
 GameHost.prototype.frame = function () { return this.consumed - this.f0; };
@@ -157,6 +171,7 @@ GameHost.prototype.spawn = async function (pack, wasmUrl) {
   this.curAudio = e0.ab;
   this.curAudioN = e0.n;
   this.curHash = e0.h;
+  try { await self._loadSramAutosave(); } catch (eSramLoad) {}
   e0.res(0);
   return this.frame();
 };
@@ -174,12 +189,15 @@ GameHost.prototype.go = async function (n, pad) {
     hashes.push(e.h >>> 0);
     this.consumed++;
     if (this.consumed % 600 === 0) { try { var bp = this.batteryFlush(false); if (bp && bp.catch) bp.catch(function () {}); } catch (eBp) {} }
+    try { await this._sramTick(); } catch (eSramTick) {}
     e.res(0);
   }
   return hashes;
 };
 GameHost.prototype.step = async function (pad) {
-  await this.go(1, pad);
+  this._sramArm = true;
+  try { await this.go(1, pad); } finally { this._sramArm = false; }
+  if (this._sramQueued) { this._sramQueued = false; await this._restoreSramAutosave(); }
   return { frame: this.frame(), hash: this.hash() };
 };
 GameHost.prototype.reset = async function () {
@@ -285,6 +303,122 @@ GameHost.prototype.batteryFlush = async function (force) {
     this._wramCache = cur.slice();
     return true;
   } catch (e) { return false; }
+};
+// ---- NG SRAM stage autosave (replaces the continue system) ----
+// Deterministic replay anchor captured at each stage entry, persisted
+// in IDB (store.js saveSramAutosave) and restored on death instead of
+// consuming a life/continue: fresh spawn + fast-forward pads, then
+// hash-compare (same contract as save slots). Stage key = ram $6D
+// (stage-in-act, 0-based) | $6E<<8 (act): sampled live each armed step.
+// Capture triggers: first gameplay frame of a stage (player-active $8C
+// nonzero with no autosave for the current key) or a stage-key change
+// while gameplay is active. Death trigger: lives $76 change while
+// the current key matches the autosave (death anim / game-over card /
+// continue flow never run: the autosave restore replaces them).
+// Armed only in step() (the live shell path); suppressed during load()
+// and restore replays (go() direct calls are never armed).
+GameHost.prototype._restoreSramAutosave = async function () {
+  if (this._sramRestoring) return false;
+  var a = this._sram;
+  if (!a) { await this._loadSramAutosave(); a = this._sram; }
+  if (!a || !a.pads || !a.pads.length) return false;
+  this._sramRestoring = true;
+  this._sramSuppress = true;
+  try {
+    await this.spawn(this.pack, this.wasmUrl);
+    var pads = a.pads, i = 0;
+    while (i < pads.length) {
+      var q = pads[i], j = i;
+      while (j < pads.length && pads[j] === q) j++;
+      await this.go(j - i, q);
+      i = j;
+    }
+    var got = (this.hash() >>> 0).toString(16);
+    if (got !== String(a.hash)) throw new Error('sram-restore-mismatch expect=' + a.hash + ' got=' + got);
+    this._sram = a;
+    this._sramActivated = true;
+    try {
+      var exR = this.inst.exports;
+      var rdR = exR[this.fn('ram_rd')];
+      if (typeof rdR === 'function') {
+        this._sramHp = rdR(0x8C) & 0xFF;
+        this._sramLives = rdR(0x76) & 0xFF;
+        this._sramPrevLives = this._sramLives;
+        this._sramPrevHp = this._sramHp;
+        this._sramKey = (rdR(0x6D) & 0xFF) | ((rdR(0x6E) & 0xFF) << 8);
+      }
+    } catch (eSample) {}
+    this._sramRestores = (this._sramRestores || 0) + 1;
+    if (this.onSramEvent) { try { this.onSramEvent('restore', this.sramInfo()); } catch (eEv) {} }
+    return true;
+  } finally {
+    this._sramRestoring = false;
+    this._sramSuppress = false;
+  }
+};
+GameHost.prototype._loadSramAutosave = async function () {
+  this._sramPrevHp = 0;
+  this._sramPrevLives = -1;
+  this._sramLives = null;
+  this._sramKey = null;
+  this._sramHp = null;
+  this._sramActivated = false;
+  var crc = this.batteryCrc();
+  if (!crc) return false;
+  var d = null;
+  try { d = await loadSramAutosave(this.gameOf(), crc); } catch (eL) { return false; }
+  if (!d) return false;
+  this._sram = { stage: d.stage | 0, frame: d.frame | 0, hash: String(d.hash), pads: d.pads.slice() };
+  return true;
+};
+GameHost.prototype._captureSramAutosave = async function (key) {
+  var data = { stage: key, frame: this.frame(), hash: (this.hash() >>> 0).toString(16), pads: this.padLog.slice(0, this.frame()) };
+  this._sram = data;
+  this._sramActivated = true;
+  this._sramCaptures = (this._sramCaptures || 0) + 1;
+  if (this.onSramEvent) { try { this.onSramEvent('capture', this.sramInfo()); } catch (eEv) {} }
+  var crc = this.batteryCrc();
+  if (crc) { try { await saveSramAutosave(this.gameOf(), crc, data); } catch (eCp) {} }
+};
+GameHost.prototype._sramTick = async function () {
+  if (!this._sramArm || this._sramSuppress || this._sramRestoring || !this.inst) return;
+  if (this.gameOf() !== 'ng') return;
+  var ex = this.inst.exports;
+  var rd = ex[this.fn('ram_rd')];
+  if (typeof rd !== 'function') return;
+  var act8c = rd(0x8C) & 0xFF;
+  var lives = rd(0x76) & 0xFF;
+  var key = (rd(0x6D) & 0xFF) | ((rd(0x6E) & 0xFF) << 8);
+  var prevLives = this._sramPrevLives;
+  this._sramPrevLives = lives;
+  this._sramPrevHp = act8c;
+  this._sramKey = key;
+  this._sramHp = act8c;
+  this._sramLives = lives;
+  if (act8c !== 0 && this._sram && key === this._sram.stage) this._sramActivated = true;
+  if (act8c !== 0 && (!this._sram || key !== this._sram.stage)) {
+    await this._captureSramAutosave(key);
+    return;
+  }
+  if (prevLives >= 0 && lives !== prevLives && this._sram && key === this._sram.stage && this._sramActivated) {
+    this._sramQueued = true;
+  }
+};
+GameHost.prototype.sramInfo = function () {
+  var a = this._sram;
+  return {
+    stage: a ? a.stage : null,
+    autoFrame: a ? a.frame : null,
+    autoHash: a ? a.hash : null,
+    key: this._sramKey,
+    hp: this._sramHp,
+    lives: this._sramLives == null ? null : this._sramLives,
+    activated: !!this._sramActivated,
+    captures: this._sramCaptures || 0,
+    restores: this._sramRestores || 0,
+    frame: this.frame(),
+    hash: (this.hash() >>> 0).toString(16),
+  };
 };
 GameHost.prototype.terminate = function () {
   this.inst = null;

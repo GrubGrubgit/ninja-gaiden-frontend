@@ -186,7 +186,10 @@ static void ng_nmi_frame(void) {
 }
 void ng_boot(void) {
   memset(ram, 0x00, sizeof ram);
-  memset(sram, 0x00, sizeof sram);
+  /* sram/wram deliberately NOT cleared (trio battery pattern, fq/jts):
+     the host restores the 8KB battery image before boot (batteryRestore
+     in host.js) and a fresh instance is zero-initialized anyway. */
+
   memset(vram, 0, sizeof vram);
   memset(pal, 0, sizeof pal);
   memset(oam, 0, sizeof oam);
@@ -208,6 +211,8 @@ void ng_boot(void) {
   b7_entry_FFDA();
 }
 int ng_tape_ptr(void) { return (int)(intptr_t)ng_tape; }
+int ng_wram_ptr(void) { return (int)(intptr_t)wram; }
+int ng_wram_size(void) { return 8192; }
 int ng_stage_ptr(void) { return (int)(intptr_t)stage; }
 void ng_load_prg(void) { memcpy(prg, stage, sizeof prg); }
 void ng_load_chr(void) { memcpy(chr, stage, sizeof chr); }

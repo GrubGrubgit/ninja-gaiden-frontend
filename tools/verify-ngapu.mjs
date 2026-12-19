@@ -8,7 +8,7 @@ import { readFileSync } from "fs";
 const D = "/data/data/com.termux/files/home/storage/AiAgent/def7cmrvqe";
 let fail = 0;
 const ck = (ok, name, extra) => { console.log((ok ? "PASS " : "FAIL ") + name + (extra ? " " + extra : "")); if (!ok) fail = 1; };
-const bytes = readFileSync(D + "/frontend/build/ng.wasm");
+const bytes = readFileSync("build/ng.wasm"); // fork: wasm lives in this repo build/
 for (const fn of ["ng-usa.nes", "ng-redux-v1.nes"]) {
   const rom = new Uint8Array(readFileSync(D + "/work/roms-new/" + fn));
   const prg = rom.slice(16, 16 + 131072), chr = rom.slice(16 + 131072, 16 + 262144);

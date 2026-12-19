@@ -79,7 +79,9 @@ else {
   for (const b of ["bank3", "bank4", "bank5", "bank6", "bank7"]) tu += readFileSync(NGRECOMP + "/tools/lift/build/" + b + ".c", "utf8").split(INC).join("");
   tu += readFileSync(NGRECOMP + "/tools/engine/engine_main.c", "utf8");
   tu = tu.split(TRAPFROM).join(TRAPTO);
-  copyFileSync(NGRECOMP + "/tools/lift/runtime.h", scratch + "/runtime.h"); writeFileSync(scratch + "/cb.c", tu);
+  const nescore = resolve(NGRECOMP + "/../nes-core/nes_runtime.h");
+  const rth = readFileSync(NGRECOMP + "/tools/lift/runtime.h", "utf8").split("../../../nes-core/nes_runtime.h").join(nescore);
+  writeFileSync(scratch + "/runtime.h", rth); writeFileSync(scratch + "/cb.c", tu);
   execFileSync("gcc", ["-O0", "-I" + scratch, scratch + "/cb.c", "-o", scratch + "/eng_run"], { stdio: "pipe" });
   execFileSync(scratch + "/eng_run", [ROMPATH, TAPEPATH, String(K)], { cwd: scratch, stdio: "pipe" });
   const nat = readFileSync(scratch + "/eng_snap.bin");

@@ -60,8 +60,8 @@ ok('keyGame slot ng', keyGame('slot-11::ng::stock') === 'ng');
 ok('keyGame entrance ng', keyGame('entrance-2::ng::stock') === 'ng');
 ok('keyGame visits ng', keyGame('visits::ng::stock') === 'ng');
 ok('keyGame wram ng', keyGame('wram::ng::abc123') === 'ng');
-ok('keyGame legacy bm', keyGame('slot-1::stock') === 'bm');
-ok('keyGame fq intact', keyGame('slot-5::fq::stock') === 'fq');
+ok('keyGame legacy collapses to ng (fork)', keyGame('slot-1::stock') === 'ng');
+ok('keyGame fq collapses to ng (fork)', keyGame('slot-5::fq::stock') === 'ng');
 const need = ['_mesen_boot', '_mesen_setpad', '_mesen_run', '_mesen_frame', '_mesen_statesize', '_mesen_save', '_mesen_loadstate'];
 { const probe = await globalThis.window.createMesen(); ok('core exports snapshot api', need.every((f) => typeof probe[f] === 'function')); }
 function nzCount(v) { let n = 0; for (let i = 0; i < v.length; i += 997) if (v[i] !== 0) n++; return n; }
@@ -102,11 +102,11 @@ ok('ngredux save key namespaced per game', [...mem.saves.keys()].indexOf('slot-1
 { mem.saves.set('slot-8::fq::stock', { v: 2, engine: 'mesen', game: 'fq', frame: 1, pads: [0], pack: 'stock', packCrc: 'x' }); const h = new MesenHost(); h.game = 'ng'; await h.spawn(ng); let threw = ''; try { await h.load(8); } catch (e) { threw = String((e && e.message) || e); } h.terminate(); ok('cross-game mesen load finds nothing', threw.indexOf('no-save') === 0); }
 { mem.saves.set('slot-8::stock', { v: 2, engine: 'mesen', game: 'fq', frame: 1, pads: [0], pack: 'stock', packCrc: 'x' }); const h = new MesenHost(); h.game = 'ng'; await h.spawn(ng); let threw = ''; try { await h.load(8); } catch (e) { threw = String((e && e.message) || e); } h.terminate(); ok('wrong-game tag on shared key rejected', threw.indexOf('game-mismatch') === 0); }
 { await saveSlot(14, { v: 2, engine: 'mesen', frame: 1, pads: [0], pack: 'stock', packCrc: 'test-ng' }); const h = new MesenHost(); h.game = 'ng'; await h.spawn(ng); let threw = ''; try { await h.load(14); } catch (e) { threw = String((e && e.message) || e); } h.terminate(); ok('legacy mesen save rejected for ng', threw.indexOf('game-mismatch') === 0); }
-{ await saveSlot(4, { v: 2, engine: 'mesen', frame: 1, pads: [0], pack: 'stock', packCrc: 'test-ng' }); const h = new MesenHost(); h.game = 'bm'; await h.spawn(ng); let threw = ''; try { await h.load(4); } catch (e) { threw = String((e && e.message) || e); } h.terminate(); ok('legacy mesen save still loads for bm', threw === ''); }
+{ await saveSlot(4, { v: 2, engine: 'mesen', frame: 1, pads: [0], pack: 'stock', packCrc: 'test-ng' }); const h = new MesenHost(); h.game = 'bm'; await h.spawn(ng); let threw = ''; try { await h.load(4); } catch (e) { threw = String((e && e.message) || e); } h.terminate(); ok('legacy mesen save rejected bm (fork ng-only)', threw !== ''); }
 const app = readFileSync(new URL('../src/app.js', import.meta.url)).toString();
 const DQ = String.fromCharCode(34);
 ok('resolveHost grants mesen to all games', app.indexOf('activeGame() === ' + DQ + 'bm' + DQ + ' && prefs.engine') < 0);
 ok('engineSel no longer disables mesen', app.indexOf('mo.disabled = !isBM') < 0);
-{ mem.saves.set('slot-20::ng::stock', { v: 2, engine: 'mesen', game: 'ng', frame: 1, pads: [0], pack: 'stock', packCrc: 'test-ng' }); mem.saves.set('slot-20::stock', { v: 2, engine: 'mesen', game: 'bm', frame: 1, pads: [0], pack: 'stock', packCrc: 'test-ng' }); await wipeGame('ng'); ok('wipeGame ng removes ng key', !mem.saves.has('slot-20::ng::stock')); ok('wipeGame ng keeps bm key', mem.saves.has('slot-20::stock')); ok('wipeGame ng removes ng game saves', !mem.saves.has('slot-11::ng::stock')); mem.saves.set('slot-21::ng::stock', { v: 2, engine: 'mesen', game: 'ng', frame: 1, pads: [0], pack: 'stock', packCrc: 'test-ng' }); await wipeGame('bm'); ok('wipeGame bm removes bm key', !mem.saves.has('slot-20::stock')); ok('wipeGame bm keeps ng key', mem.saves.has('slot-21::ng::stock')); }
+{ mem.saves.set('slot-20::ng::stock', { v: 2, engine: 'mesen', game: 'ng', frame: 1, pads: [0], pack: 'stock', packCrc: 'test-ng' }); mem.saves.set('slot-20::stock', { v: 2, engine: 'mesen', game: 'bm', frame: 1, pads: [0], pack: 'stock', packCrc: 'test-ng' }); await wipeGame('ng'); ok('wipeGame ng removes ng key', !mem.saves.has('slot-20::ng::stock')); ok('wipeGame ng removes legacy-classified key (fork)', !mem.saves.has('slot-20::stock')); ok('wipeGame ng removes ng game saves', !mem.saves.has('slot-11::ng::stock')); mem.saves.set('slot-21::ng::stock', { v: 2, engine: 'mesen', game: 'ng', frame: 1, pads: [0], pack: 'stock', packCrc: 'test-ng' }); await wipeGame('bm'); ok('wipeGame bm removes bm key', !mem.saves.has('slot-20::stock')); ok('wipeGame bm keeps ng key', mem.saves.has('slot-21::ng::stock')); }
 console.log(fail ? 'RESULT FAIL ' + pass + ' pass ' + fail + ' fail' : 'RESULT ALL-GREEN ' + pass + ' checks');
 process.exit(fail ? 1 : 0);

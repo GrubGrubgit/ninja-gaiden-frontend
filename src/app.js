@@ -160,6 +160,7 @@ if (qs.has("headless")) {
 import { GameHost } from "./core/host.js";
 const wasmHosts = { ng: new GameHost(GAMES.ng) };
 const wasmHost = wasmHosts.ng;
+try { wasmHost.onSramEvent = function (kind, info) { try { shellLog("SRAM " + kind + " stage=" + info.stage + " f=" + info.autoFrame); } catch (eEv) {} }; } catch (eEvCfg) {}
 const mesenHost = new MesenHost();
 let l2host = wasmHost;
 function activeGame() { try { if (prefs && prefs.game) return prefs.game; } catch (e) {} return "ng"; }
@@ -245,6 +246,8 @@ window.BM.bootL2 = async function () {
 };
 window.BM.runL2 = function (n, pad) { return l2host.go(n, pad || 0); };
 window.BM.stepL2 = function (pad) { return l2host.step(pad || 0); };
+window.BM.sramInfo = function () { return l2host.sramInfo(); };
+window.BM.sramRestore = function () { return l2host._restoreSramAutosave(); };
 window.BM.resetL2 = function () { return l2host.reset(); };
 window.BM.saveL2 = function (slot) { return l2host.save(slot); };
 window.BM.loadL2 = function (slot) { return l2host.load(slot); };
