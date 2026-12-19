@@ -145,3 +145,10 @@ GrubGrubgit (HOME=real; token never printed). Commits:
 - ng-recomp: no changes needed (wram_ptr resolves in adapter TU via
   runtime.h sram=wram alias); its pre-existing RE.md/RE-note dirt is
   untouched (HEAD fa322c9 as found).
+
+- Release mirroring (bm-frontend pattern): .github/workflows/pages.yml
+  + release.yml added (ng-recomp/nes-core head checkouts, build_ng,
+  smoke, make-www/Pages deploy; tag v* -> NG-Web.apk GitHub release).
+  Pages enabled (workflow type); run 50508063646 success; live site +
+  PACKAGING (git 50475fd) + cloud wasm verified by fetch. Perchance
+  generator (sx3edwxxem) synced as full-page iframe mirror of Pages.

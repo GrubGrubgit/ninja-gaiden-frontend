@@ -66,6 +66,16 @@ A full pack editor that rebuilds the NG data tables from your ROM:
   the NG-Web APK; `android/apk_build.sh` is the hand-built fallback.
   No permissions beyond network/foreground-service for the local server
   shell; supply the ROM once in-app and the pack persists there.
+- Release channels (mirrors bm-frontend): pushing `main` triggers
+  `.github/workflows/pages.yml` (cloud rebuild of ng.wasm from
+  ng-recomp + nes-core heads, wasm smoke, make-www, deploy to
+  https://grubgrubgit.github.io/ninja-gaiden-frontend/). Tagging `v*`
+  triggers `.github/workflows/release.yml` (rebuild, fallback APK
+  build, verify zero-ROMs + signature, attach NG-Web.apk to the GitHub
+  release). The Perchance generator mirrors the Pages site in an
+  iframe, so it tracks every deploy automatically. Gameplay gates
+  stay device-side: reference ROMs never enter git and
+  `tools/verify-ng-*.mjs` must pass before push.
 
 ## Build (standalone wasm)
 
