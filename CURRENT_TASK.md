@@ -12,7 +12,7 @@ GrubGrubgit (HOME=real; token never printed). Commits:
 - 9b81c37 baseline: fork as received (292 tracked files; APK/pyc excluded)
 - 01c682d strip: NG-only src/index (-15204 lines src)
 - 8263a92 build: standalone ng build + packaging (-13314 lines tools)
-- docs commit follows (this file). ls-remote == HEAD verified each push.
+- 610474b docs: NG-only SPEC/PLAN/README + audit fixes. ls-remote == HEAD verified each push.
 
 ## Inventory findings (as received, 301 files)
 - src/games.js: bm/fq/jts/ng/cv2 registry (no z2 entry anywhere in src).
