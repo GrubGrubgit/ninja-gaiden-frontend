@@ -20,14 +20,14 @@ export function decodePads(b64) {
 }
 export function makeMovie(pads, romCrc) {
   const b = pads instanceof Uint8Array ? pads : Uint8Array.from(pads);
-  return { app: "bm-movie", v: 1, rom: String(romCrc), frame: b.length, pads: encodePads(b) };
+  return { app: "ng-movie", v: 1, rom: String(romCrc), frame: b.length, pads: encodePads(b) };
 }
 export function makeMovieV2(pads, romCrc, opts) {
   const b = pads instanceof Uint8Array ? pads : Uint8Array.from(pads);
   const o = opts || {};
   const start = Math.max(0, Math.min(b.length, o.start | 0));
   return {
-    app: "bm-movie", v: 2, rom: String(romCrc), frame: b.length, start: start,
+    app: "ng-movie", v: 2, rom: String(romCrc), frame: b.length, start: start,
     anchorHash: o.anchorHash != null ? String(o.anchorHash) : null,
     engine: o.engine || "unknown", game: o.game || "bm",
     pack: o.pack != null ? String(o.pack) : "unknown",
@@ -36,7 +36,7 @@ export function makeMovieV2(pads, romCrc, opts) {
   };
 }
 export function parseMovie(o) {
-  if (!o || o.app !== "bm-movie") throw new Error("movie-format");
+  if (!o || (o.app !== "ng-movie" && o.app !== "bm-movie")) throw new Error("movie-format");
   const pads = decodePads(o.pads);
   if (pads.length !== o.frame) throw new Error("movie-length");
   if (pads.length === 0) throw new Error("movie-empty");
@@ -90,7 +90,7 @@ function anchorDownload(dataUrl, name) {
   return { fname: name, via: "browser" };
 }
 export function downloadMovie(movie, fname) {
-  const name = fname || ("bmmovie-f" + movie.frame + ".json");
+  const name = fname || ("ngmovie-f" + movie.frame + ".json");
   const text = JSON.stringify(movie);
   const apkr = apkSave(name, text);
   if (apkr !== null) return { frame: movie.frame, via: apkr };
@@ -101,7 +101,7 @@ export function downloadMovie(movie, fname) {
   return { frame: movie.frame, via: "browser" };
 }
 export function downloadPng(dataUrl, fname) {
-  const name = fname || "bmshot.png";
+  const name = fname || "ngshot.png";
   const apkr = apkSaveDataUrl(name, "image/png", dataUrl);
   if (apkr !== null) return { fname: name, via: apkr };
   if ((typeof window.cordova !== "undefined") || (typeof location !== "undefined" && location.protocol === "file:")) return { fname: name, via: "FAILED-no-bridge" };

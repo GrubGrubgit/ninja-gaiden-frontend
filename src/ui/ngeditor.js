@@ -12,7 +12,7 @@ import { saveCustomPack } from "../pack/store.js";
 import { packIpsResult, downloadPackJson, downloadPackIps } from "../pack/exportdl.js";
 import { decodeTile, encodeTile, chrPatchDescs, TILES_PER_BANK4K } from "../pack/chr.js";
 import { chrBankBytes } from "../pack/tiles.js";
-import { chrImportBankLabel } from "./editor.js";
+import { chrImportBankLabel } from "./chrimport.js";
 import { ngChrRole, ngChrBankLabel as ngChrRoleLabel } from "../pack/ngchr.js";
 import { parsePalettes, isSafePalVal, serializePalettes, NGPAL_BANK, NGPAL_BG_OFF, NGPAL_SP_OFF, NGPAL_ROW } from "../pack/ngpal.js";
 import { parseAreas, serializeAreas, areaCanonical32, entrySub, ngAreaRole, isSafeBgIdx, isSafeSpIdx, isSafeSubIdx, isSafeFillByte, NGAREA_BANK, NGAREA_N, NGAREA_SP_N, NGAREA_T_BG1, NGAREA_T_BG2, NGAREA_T_BG3, NGAREA_T_SUB, NGAREA_T_SP2, NGAREA_T_SP3, NGAREA_T_FILLT, NGAREA_T_AFC6, NGAREA_FILL_BLK, NGAREA_FILL_N, isSafeAfc6 } from "../pack/ngarea.js";
@@ -775,7 +775,7 @@ async function renderNgImpPrev() {
       bs.appendChild(o);
     }
   }
-  var g = gs ? (gs.value || "bm") : "bm";
+  var g = gs ? (gs.value || "ng") : "bm";
   var sb = bs ? (bs.value | 0) : 0;
   var srcBytes = null;
   try { srcBytes = await ngImpSourceChr(g); } catch (e) { srcBytes = null; }
@@ -800,7 +800,7 @@ async function renderNgImpPrev() {
   }
   if (info) info.textContent = chrImportBankLabel(g, sb) + " preview";
 }
-function jtsChrEditsFromBank(srcBankBytes) {
+function ngChrEditsFromBank(srcBankBytes) {
   var out = {};
   for (var t = 0; t < TILES_PER_BANK4K; t++) out[t] = decodeTile(srcBankBytes, t * 16);
   return out;
@@ -808,7 +808,7 @@ function jtsChrEditsFromBank(srcBankBytes) {
 async function doNgChrImport() {
   var gs = el("ngImpGame"), bs = el("ngImpBank");
   var info = el("ngChrImpInfo");
-  var g = gs ? (gs.value || "bm") : "bm";
+  var g = gs ? (gs.value || "ng") : "bm";
   var sb = bs ? (bs.value | 0) : 0;
   var dest = S ? (S.chrBank | 0) : 0;
   var srcBytes = null;
@@ -817,7 +817,7 @@ async function doNgChrImport() {
   var bytes = chrBankBytes(srcBytes, sb);
   if (!bytes) { if (info) info.textContent = "import failed: no bank bytes"; return; }
   pushHist("chr import " + g + " " + sb + "->" + dest);
-  S.chr[dest] = jtsChrEditsFromBank(bytes);
+  S.chr[dest] = ngChrEditsFromBank(bytes);
   render();
   renderNgImpPrev();
   if (info) info.textContent = "imported " + g.toUpperCase() + " bank " + sb + " -> bank " + dest;

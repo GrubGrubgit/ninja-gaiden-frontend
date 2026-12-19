@@ -30,7 +30,7 @@ function fnvWords(sub32) {
 }
 export function MesenHost() {
   this.pack = null;
-  this.game = 'bm';
+  this.game = 'ng';
   this.mod = null;
   this.romPtr = 0;
   this.namePtr = 0;
@@ -158,7 +158,7 @@ function m64dec(b64) {
 // CPU/RAM/PPU/APU/input), verified exact by hash roundtrip test. Restore is
 // instant: loadstate into the live instance, no respawn, no replay.
 // v1 (pads-only replay) still loads via the legacy replay path.
-MesenHost.prototype.gameOf = function () { return this.game || "bm"; };
+MesenHost.prototype.gameOf = function () { return this.game || "ng"; };
 MesenHost.prototype.save = async function (slot) {
   var mod = this.mod;
   if (!mod || typeof mod._mesen_statesize !== "function") throw new Error("mesen-not-spawned");
@@ -186,7 +186,7 @@ MesenHost.prototype.load = async function (slot, onProgress) {
   if (!data || (data.v !== 1 && data.v !== 2)) throw new Error("no-save:" + slot);
   var lg = this.gameOf();
   if (data.game && data.game !== lg) throw new Error("game-mismatch save=" + data.game + " active=" + lg);
-  if (!data.game && lg !== "bm") throw new Error("game-mismatch save=legacy active=" + lg);
+  if (!data.game) throw new Error("game-mismatch save=legacy active=" + lg);
   if (data.v === 2 && data.engine && data.engine !== "mesen") throw new Error("save-engine:" + data.engine + " (current mesen)");
   if (data.v === 2 && data.pack != null && data.pack !== "unknown") {
     var c0 = this.pack && this.pack.custom;

@@ -29,17 +29,22 @@ export async function buildBugReport(host, engineName, getCrc, tail, why, packTa
   var snapB64 = "";
   try {
     var ex = host.inst && host.inst.exports;
-    if (ex && ex.bm_snap) {
-      ex.bm_snap();
+    var pfx = (host.def && host.def.prefix) || "ng";
+    var snapFn = ex && (ex[pfx + "_snap"] || ex.ng_snap);
+    var stageFn = ex && (ex[pfx + "_stage_ptr"] || ex.ng_stage_ptr);
+    if (ex && snapFn && stageFn) {
+      snapFn.call(ex);
       var mem = new Uint8Array(ex.memory.buffer);
-      snapB64 = b64bytes(mem.slice(ex.bm_stage_ptr(), ex.bm_stage_ptr() + 4160));
+      snapB64 = b64bytes(mem.slice(stageFn.call(ex), stageFn.call(ex) + 4160));
     }
+
+
   } catch (e2) {}
   var trap = null;
   try { trap = host.trapInfo ? host.trapInfo() : null; } catch (e3) {}
   var wwwv = "";
-  try { var r = await fetch((typeof window !== "undefined" && window.__BM_BASE || "") + "PACKAGING.json"); if (r.ok) wwwv = (await r.json()).version || ""; } catch (e4) {}
-  return { app: "bm-bugreport", v: 1, www: wwwv, engine: engineName || "wasm", frame: host.frame(), why: why, trap: trap, rom: crc, pack: m.pack, packCrc: m.packCrc, movie: m, snap: snapB64, log: tail.slice(-60) };
+  try { var r = await fetch((typeof window !== "undefined" && window.__NG_BASE || "") + "PACKAGING.json"); if (r.ok) wwwv = (await r.json()).version || ""; } catch (e4) {}
+  return { app: "ng-bugreport", v: 1, www: wwwv, engine: engineName || "wasm", frame: host.frame(), why: why, trap: trap, rom: crc, pack: m.pack, packCrc: m.packCrc, movie: m, snap: snapB64, log: tail.slice(-60) };
 }
 export async function saveBugReport(r, fname) { return downloadJson(r, fname); }
 export async function autoTrapReport(host, engineName, getCrc, tail, log, packTag) {
@@ -47,27 +52,27 @@ export async function autoTrapReport(host, engineName, getCrc, tail, log, packTa
   try { ti = host.trapInfo ? host.trapInfo() : null; } catch (e) {}
   if (!ti) return;
   var key = host.frame() + ":" + ti.name + ":" + ti.val;
-  if (typeof window !== "undefined" && window.__bmLastTrapKey === key) return;
-  if (typeof window !== "undefined") window.__bmLastTrapKey = key;
+  if (typeof window !== "undefined" && window.__ngLastTrapKey === key) return;
+  if (typeof window !== "undefined") window.__ngLastTrapKey = key;
   try {
     var r = await buildBugReport(host, engineName, getCrc, tail, "auto-trap", packTag);
-    var dl = await saveBugReport(r, "bmbug-f" + r.frame + "-" + (ti.name || "trap") + ".json");
+    var dl = await saveBugReport(r, "ngbug-f" + r.frame + "-" + (ti.name || "trap") + ".json");
     log("bugreport f=" + r.frame + " trap=" + (ti.name || "?") + " val=" + ti.val + " via " + dl.via);
   } catch (e2) { log("bugreport err " + String((e2 && e2.message) || e2).slice(0, 80)); }
 }
 // Same as autoTrapReport but for faults where trapInfo() is null (wasm
 // RuntimeError without trap_flag, go-stall, boot-returned, replay guard).
-// Previously these froze with only "step err ..." and no bmbug, no popup.
+// Previously these froze with only "step err ..." and no ngbug, no popup.
 export async function autoFaultReport(host, engineName, getCrc, tail, log, errMsg, packTag) {
   try {
     var r = await buildBugReport(host, engineName, getCrc, tail, "auto-fault: " + String(errMsg || "?").slice(0, 120), packTag);
-    var dl = await saveBugReport(r, "bmbug-f" + r.frame + "-fault.json");
+    var dl = await saveBugReport(r, "ngbug-f" + r.frame + "-fault.json");
     log("bugreport f=" + r.frame + " fault=" + String(errMsg || "?").slice(0, 60) + " via " + dl.via);
   } catch (e2) { log("bugreport err " + String((e2 && e2.message) || e2).slice(0, 80)); }
 }
 export async function manualBugReport(host, engineName, getCrc, tail, log, packTag) {
   var r = await buildBugReport(host, engineName, getCrc, tail, "manual", packTag);
-  var dl = await saveBugReport(r, "bmbug-f" + r.frame + "-manual.json");
-  log("bugreport f=" + r.frame + " via " + dl.via + " -> Downloads/bmbug-f" + r.frame + "-manual.json");
+  var dl = await saveBugReport(r, "ngbug-f" + r.frame + "-manual.json");
+  log("bugreport f=" + r.frame + " via " + dl.via + " -> Downloads/ngbug-f" + r.frame + "-manual.json");
   return r;
 }

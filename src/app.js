@@ -1,4 +1,4 @@
-// L1 shell: loader UI + pack cache wiring + window.BM. No game code runs.
+// NG shell: loader UI + pack cache wiring + window.BM (window.NG alias). No game code runs here.
 import { wireLoader } from "./rom/loader.js";
 import { GAMES, GAME_ORDER, gameDef } from "./games.js";
 import { buildPack } from "./pack/builder.js";
@@ -17,7 +17,9 @@ const metaEl = document.getElementById("metaEl");
 function tick() { frames++; if (statusEl && frames % 30 === 0) statusEl.textContent = "ok f=" + frames; requestAnimationFrame(tick); }
 requestAnimationFrame(tick);
 window.BM = {
-  stats() { return { ok: errors.length === 0, frames, errors: errors.slice(), upMs: Date.now() - bootMs }; }
+  stats() { return { ok: errors.length === 0, frames, errors: errors.slice(), upMs: Date.now() - bootMs };
+// Primary NG name; window.BM kept as alias (same object) for tooling compat.
+window.NG = window.BM; }
 };
 async function handleFile(buf, name) {
   const g = activeGame();
@@ -56,7 +58,7 @@ document.getElementById("wipeBtn").addEventListener("click", async () => {
   const g = activeGame();
   await wipeGame(g);
   l2pack = null; l2packKey = null;
-  statusEl.textContent = "cache wiped: " + gameDef(g).title + " (other games kept)";
+  statusEl.textContent = "cache wiped: " + gameDef(g).title + "";
   metaEl.textContent = "no ROM yet";
   try { await refreshRomStatus(); } catch (e) {}
 });
@@ -116,15 +118,15 @@ async function selfTestL1() {
   const r = buildPack(synthRom(), "synthetic");
   if (!r.ok || r.gaps.length !== 0) return fail("build");
   if (!validatePack(r.pack).ok) return fail("validate");
-  await savePack(r.pack);
-  const back = await loadPack();
+  await savePack(r.pack, "ng");
+  const back = await loadPack("ng");
   if (!back || back.meta.crc32 !== r.pack.meta.crc32) return fail("roundtrip");
   if (!validatePack(back).ok) return fail("revalidate");
   const id = await loadRomId();
   if (!id || id.crc32 !== r.pack.meta.crc32) return fail("romid");
   if (buildPack(new Uint8Array(8), "x").ok) return fail("short-accepted");
   await wipeAll();
-  if (await loadPack() !== null) return fail("wipe-packs");
+  if (await loadPack("ng") !== null) return fail("wipe-packs");
   if (await loadRomId() !== null) return fail("wipe-rom");
   document.title = "BM-L1-PASS";
   statusEl.textContent = "L1 self-test PASS";
@@ -133,12 +135,12 @@ async function selfTestSave() {
   document.title = "BM-L1-RUNNING";
   const r = buildPack(synthRom(), "synthetic-persist");
   if (!r.ok) return fail("build");
-  await savePack(r.pack);
+  await savePack(r.pack, "ng");
   document.title = "BM-L1-SAVED:" + r.pack.meta.crc32;
 }
 async function selfTestReload() {
   document.title = "BM-L1-RUNNING";
-  const back = await loadPack();
+  const back = await loadPack("ng");
   if (!back || !validatePack(back).ok) return fail("norestore"); const want = qs.get("want"); if (want && back.meta.crc32 !== want) return fail("crc-mismatch");
   document.title = "BM-L1-RESTORED:" + back.meta.crc32;
   statusEl.textContent = "pack v1 restored (no ROM needed)";
@@ -151,17 +153,17 @@ if (qs.has("headless")) {
   else if (t === "l1") selfTestL1().catch(e => fail(e));
   else if (t === "l1save") selfTestSave().catch(e => fail(e));
   else if (t === "l1reload") selfTestReload().catch(e => fail(e));
-  else document.title = "BM-HEADLESS-READY";
+  else document.title = "NG-HEADLESS-READY";
 }
 
 // ---- L2: wasm core + C/JS contract (SPEC section 5). ----
 import { GameHost } from "./core/host.js";
-const wasmHosts = { bm: new GameHost(GAMES.bm), fq: new GameHost(GAMES.fq), jts: new GameHost(GAMES.jts), ng: new GameHost(GAMES.ng), cv2: new GameHost(GAMES.cv2) };
-const wasmHost = wasmHosts.bm;
+const wasmHosts = { ng: new GameHost(GAMES.ng) };
+const wasmHost = wasmHosts.ng;
 const mesenHost = new MesenHost();
 let l2host = wasmHost;
-function activeGame() { try { if (prefs && prefs.game) return prefs.game; } catch (e) {} return "bm"; }
-function wasmHostFor(g) { return wasmHosts[g] || wasmHosts.bm; }
+function activeGame() { try { if (prefs && prefs.game) return prefs.game; } catch (e) {} return "ng"; }
+function wasmHostFor(g) { return wasmHosts[g] || wasmHosts.ng; }
 function resolveHost() { if (prefs.engine === "mesen") { try { mesenHost.game = activeGame(); } catch (eG) {} return mesenHost; } return wasmHostFor(activeGame()); }
 // Asset-base fix (2026-11-25): bare relative fetch() resolves against
 // document.baseURI, which in the editor preview is the TOP-LEVEL page
@@ -170,20 +172,20 @@ function resolveHost() { if (prefs.engine === "mesen") { try { mesenHost.game = 
 // (correct in preview, Pages, www, APK) and route engine-asset fetches
 // through it; bare-relative fallback preserved.
 try {
-  var __bmMod = String((import.meta && import.meta.url) || "");
-  if (/src\/app\.js([?#].*)?$/.test(__bmMod)) window.__BM_BASE = __bmMod.replace(/src\/app\.js([?#].*)?$/, "");
+  var __ngMod = String((import.meta && import.meta.url) || "");
+  if (/src\/app\.js([?#].*)?$/.test(__ngMod)) window.__NG_BASE = __ngMod.replace(/src\/app\.js([?#].*)?$/, "");
 } catch (eB) {}
-const WASM_PATHS = { bm: "build/game.wasm", fq: "build/fq.wasm", jts: "build/jts.wasm", ng: "build/ng.wasm", cv2: "build/cv2.wasm" };
-function wasmPath() { return WASM_PATHS[activeGame()] || WASM_PATHS.bm; }
+const WASM_PATHS = { ng: "build/ng.wasm" };
+function wasmPath() { return WASM_PATHS[activeGame()] || WASM_PATHS.ng; }
 function wasmURL() {
   const rel = wasmPath();
-  try { if (window.__BM_BASE) return new URL(rel, window.__BM_BASE).href; } catch (eW) {}
+  try { if (window.__NG_BASE) return new URL(rel, window.__NG_BASE).href; } catch (eW) {}
   return rel;
 }
 let l2pack = null;
 let l2packKey = null;
 function packCacheKey(stockPack) {
-  const want = (activeGame() === "bm" && typeof prefs !== "undefined" && prefs.pack && prefs.pack !== "stock") ? String(prefs.pack) : "stock";
+  const want = (typeof prefs !== "undefined" && prefs.pack && prefs.pack !== "stock") ? String(prefs.pack) : "stock";
   return activeGame() + "|" + String(stockPack.meta.crc32) + "|" + want;
 }
 function activePackInfo() {
@@ -192,13 +194,13 @@ function activePackInfo() {
 }
 async function l2ensurePack() {
   // Picker-only: the app NEVER ships a ROM. The user supplies their own
-  // ROM file per game via the file picker; the validated pack is cached
-  // per-game in IDB. Custom pack (editor packs; any game): the stock pack
+  // ROM file via the file picker; the validated pack is cached
+  // in IDB. Custom pack (editor packs): the stock pack
   // is the base; the active custom pack's patches are applied here so BOTH
   // engines spawn identical bytes (wasm stages banks, mesen rebuilds the
-  // ROM from the same pack). FQ/JTS packs are import-only until their
-  // editors land (C2+); S6 song sites in a pack apply at spawn for BM
-  // only (host.js game guard), other games ignore them.
+  // ROM from the same pack).
+  // NG stats in a pack apply at spawn via the host ng dispatch;
+  
   const g = activeGame();
   const cached = await loadPack(g);
   if (!cached || !validatePack(cached).ok) { l2pack = null; l2packKey = null; throw new Error("no-rom: pick your own " + gameDef(g).title + " ROM file first (game: " + g + ")"); }
@@ -224,7 +226,7 @@ async function l2ensurePack() {
 // picker-only); the alias exists only on the dev server, never in www/APK.
 async function l2ensurePackForTest() {
   if (l2pack) return l2pack;
-  const cached = await loadPack();
+  const cached = await loadPack("ng");
   if (cached && validatePack(cached).ok) { l2pack = cached; return l2pack; }
   const host = location.hostname;
   if (host !== "127.0.0.1" && host !== "localhost") throw new Error("no-rom: use the picker to supply your own ROM file");
@@ -252,10 +254,10 @@ window.BM.l2info = function () {
   for (let i = 0; i < v.length; i += 997) if (v[i] !== 0) nz++;
   return { frame: l2host.frame(), audioTotal: l2host.audioTotal, padLogLen: l2host.padLog.length, videoSampleNz: nz };
 };
-const fail2 = s => { document.title = "BM-L2-FAIL:" + s; };
+const fail2 = s => { document.title = "NG-L2-FAIL:" + s; };
 const eqH = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
 async function selfTestL2() {
-  document.title = "BM-L2-RUNNING";
+  document.title = "NG-L2-RUNNING";
   try {
     statusEl.textContent = "L2: loading pack";
     const pack = await l2ensurePackForTest();
@@ -283,7 +285,7 @@ async function selfTestL2() {
     for (let i = 0; i < v.length; i++) if (v[i] !== 0) nz++;
     if (nz < 1000) return fail2("video-blank");
     statusEl.textContent = "L2 self-test PASS frames=" + l2host.frame();
-    document.title = "BM-L2-PASS";
+    document.title = "NG-L2-PASS";
   } catch (e) { fail2("exc:" + String((e && e.message) || e).slice(0, 80)); }
 }
 async function selfTestNG() {
@@ -334,7 +336,7 @@ if (t2 === "l2") selfTestL2(); else if (t2 === "ng-a") setTimeout(selfTestNG, 0)
 }
 
 // ---- L3: WebGL video (SPEC section 6 src/video). ----
-// Displays the SPEC section 5 bm_video_ptr bytes through the VideoRenderer
+// Displays the SPEC section 5 ng_video_ptr bytes through the VideoRenderer
 // present path (CHR/palette/scroll/OAM compositing already happened in the
 // C adapter, oracle-verified). No game code here.
 // Display-proof note: engine bytes are proven EXACT vs work/oracle.png
@@ -519,7 +521,7 @@ if (qs.has("headless")) {
 }
 
 // ---- L4: live APU (SPEC section 6 src/audio). ----
-// Native voice synthesis from the SPEC section 5 bm_audio_read register
+// Native voice synthesis from the SPEC section 5 ng_audio_read register
 // stream (src/audio/apu.js DSP: pulse1/pulse2/triangle/noise/DMC + frame
 // sequencer, cycle-exact timing, nonlinear NES mixer, DC blocker). No PCM,
 // no samples, no invented tunes: the game driver (bank5 TU) writes real
@@ -775,8 +777,7 @@ import { makeMovie, makeMovieV2, parseMovie, downloadMovie, downloadPng, replayM
 import { loadPrefs, savePrefs, pushPrefsToEngine, pullEngineToPrefs, NES_BUTTONS, DEFAULT_KEYMAP, DEFAULT_PADMAP } from "./ui/prefs.js";
 import { wireInstall } from "./ui/pwa.js";
 import { makeLog, fmtStatus, toast, wirePadToasts } from "./ui/shell.js";
-import { buildTweaksPanel, applyTweaks, buildFQTweaksPanel, applyFQTweaks, buildJTSTweaksPanel, applyJTSTweaks, buildNGTweaksPanel, applyNGTweaks, ngCheatState } from "./ui/tweaks.js";
-import { buildEnhancePanel, buildFQEnhancePanel } from "./ui/enhance.js";
+import { buildNGTweaksPanel, applyNGTweaks, ngCheatState } from "./ui/tweaks.js";
 const prefs = loadPrefs();
 const shellStatusEl = document.getElementById("shellStatus");
 const logEl = document.getElementById("logEl");
@@ -840,7 +841,7 @@ function syncAudioToPrefs() {
   muteBtn.textContent = prefs.muted ? "Unmute" : "Mute";
 }
 // ---- E4 settings sync (shell <-> engine core store) ----
-// Canonical store lives in the engine (bm_setting_get/set in bm_api.c E2/E4-core:
+// Canonical store lives in the engine (ng_setting_get/set in ng_api.c (absent: shell-local):
 // 0 volume 0-10, 1 mute 0/1, 2 scale 0-3 INTEGER/FIT/FILL/STRETCH, 3 filter 0-1).
 // Shell controls ALWAYS work (never gated on enhanced mode); the in-game menu
 // requires enhancements on (engine gate in pad_fn/menu_tick). Engine-only prefs
@@ -880,12 +881,12 @@ function pullSettingsFromEngine() {
 // Per-frame sync: first frame after any (re)spawn pushes shell prefs into the
 // fresh engine (covers shellStart/shellReset/replay spawns with one hook);
 // later frames pull in-game menu edits into the shell. Mesen has no
-// bm_setting_* exports: push/pull no-op and shell controls stay local.
+// ng_setting_* exports: push/pull no-op and shell controls stay local.
 function syncSettingsTick() {
   try {
     if (l2host !== wasmHost) { __settingsInst = null; return; }
     const ex = engineExports();
-    if (!ex || typeof ex.bm_setting_get !== "function") return;
+    if (!ex || typeof ex.ng_setting_get !== "function") return;
     if (l2host.inst !== __settingsInst) { __settingsInst = l2host.inst; pushSettingsToEngine(); return; }
     pullSettingsFromEngine();
   } catch (e) {}
@@ -908,16 +909,16 @@ async function shellStepOnce() {
   if (typeof replay !== "undefined" && replay.mode === "playing") return replayStepOnce();
   const mask = padBus.getMask();
   try {
-    if ((mask & 8) && !(window.__bmPrevMask & 8)) {
+    if ((mask & 8) && !(window.__ngPrevMask & 8)) {
       var sf = 0; try { sf = l2host.frame(); } catch (eSF) {}
       shellLog("start pressed f=" + sf);
-      if (sf > 2500 && (sf - (window.__bmStartToastF || -10000)) > 300) {
-        window.__bmStartToastF = sf;
+      if (sf > 2500 && (sf - (window.__ngStartToastF || -10000)) > 300) {
+        window.__ngStartToastF = sf;
         try { toast(padToastEl, "Start: weapon menu / pause - Start again resumes", 3500); } catch (eST) {}
       }
     }
   } catch (eSE) {}
-  window.__bmPrevMask = mask;
+  window.__ngPrevMask = mask;
   let h;
   try {
     h = await Promise.race([l2host.go(1, mask), new Promise((rr, jj) => setTimeout(() => jj(new Error('go-stall')), 2500))]);
@@ -948,16 +949,16 @@ async function presentFrame() {
     const pe = video.present();
     if (pe !== 0) shellLog("video present err " + pe);
   } catch (e) {
-    window.__bmVidErr = (window.__bmVidErr || 0) + 1;
-    shellLog("video err n=" + window.__bmVidErr + " " + String((e && e.message) || e).slice(0, 90));
+    window.__ngVidErr = (window.__ngVidErr || 0) + 1;
+    shellLog("video err n=" + window.__ngVidErr + " " + String((e && e.message) || e).slice(0, 90));
   }
   if ((l2host.frame() & 31) === 0) {
     try {
       var wd = fnv(l2host.videoBytes());
-      if (wd === window.__bmLastD) window.__bmStaticN = (window.__bmStaticN || 0) + 32;
-      else { window.__bmLastD = wd; window.__bmStaticN = 0; }
-      if (window.__bmStaticN >= 320 && !window.__bmStaticHint) {
-        window.__bmStaticHint = true;
+      if (wd === window.__ngLastD) window.__ngStaticN = (window.__ngStaticN || 0) + 32;
+      else { window.__ngLastD = wd; window.__ngStaticN = 0; }
+      if (window.__ngStaticN >= 320 && !window.__ngStaticHint) {
+        window.__ngStaticHint = true;
         shellLog("picture unchanged 320f - still screens are normal (title cards, weapon menu, quiet rooms); Start opens/closes the weapon menu, Reset restarts");
         try { toast(padToastEl, "still picture - often normal (title/menu); Start toggles weapon menu", 5000); } catch (eSH) {}
       }
@@ -1005,18 +1006,18 @@ function shellLoop() {
 // {name, val} (named stub, or vec007A-unmapped + faulting vector address),
 // replay guards throw loud anchor/load mismatches. A trap auto-pauses the
 // shell so the state freezes for inspection instead of ticking into the
-// fault every frame; Report still auto-saves the bmbug with movie+snap.
+// fault every frame; Report still auto-saves the ngbug with movie+snap.
 // The banner is sticky (status ticker preserves it) + a long toast popup so
 // phone users see it. Non-trap faults (go-stall, wasm RuntimeError without
-// trap_flag) now pause + save a fault bmbug too - previously they froze
+// trap_flag) now pause + save a fault ngbug too - previously they froze
 // with only "step err ..." and no popup (the H-drop symptom).
 function clearTrapBanner() {
-  window.__bmTrapBanner = "";
-  window.__bmTrapBannerKey = "";
+  window.__ngTrapBanner = "";
+  window.__ngTrapBannerKey = "";
 }
 function showTrapBanner(b) {
-  window.__bmTrapBanner = b;
-  try { shellStatusEl.textContent = b + " - paused; Report saves bmbug, Reset restarts"; } catch (e2) {}
+  window.__ngTrapBanner = b;
+  try { shellStatusEl.textContent = b + " - paused; Report saves ngbug, Reset restarts"; } catch (e2) {}
   try { document.title = "BM-" + b.slice(0, 60); } catch (e3) {}
   try { toast(padToastEl, b + " - paused", 8000); } catch (e4) {}
 }
@@ -1026,8 +1027,8 @@ function shellOnStepErr(e) {
   var errMsg = String((e && e.message) || e);
   if (ti) {
     var key = l2host.frame() + ":" + (ti.name || "-") + ":" + ti.val;
-    if (window.__bmTrapBannerKey !== key) {
-      window.__bmTrapBannerKey = key;
+    if (window.__ngTrapBannerKey !== key) {
+      window.__ngTrapBannerKey = key;
       var b = formatTrapBanner(ti, l2host.frame(), prefs.engine);
       shellLog(b);
       showTrapBanner(b);
@@ -1039,7 +1040,7 @@ function shellOnStepErr(e) {
   } else {
     shellLog("step err " + errMsg);
     var fb = "FAULT f=" + l2host.frame() + " err=" + errMsg.slice(0, 60);
-    if (window.__bmTrapBanner !== fb) showTrapBanner(fb);
+    if (window.__ngTrapBanner !== fb) showTrapBanner(fb);
     try { shellAutoFaultReport(errMsg); } catch (e7) {}
     if (replay.movie) replay.trapped = true;
     if (replay.movie && replay.mode === "playing") replay.mode = "paused";
@@ -1055,11 +1056,11 @@ async function shellStart() {
     var emSp = String((eSp && eSp.message) || eSp).slice(0, 120);
     try { shellLog('start spawn FAILED: ' + emSp); } catch (eL) {}
     try { toast(padToastEl, 'start failed: ' + emSp, 8000); } catch (eT) {}
-    try { window.__bmTrapBanner = 'start failed: ' + emSp; } catch (eB) {}
+    try { window.__ngTrapBanner = 'start failed: ' + emSp; } catch (eB) {}
     throw eSp;
   }
   try { clearTrapBanner(); } catch (e) {}
-  window.__bmStaticHint = false; window.__bmStaticN = 0;
+  window.__ngStaticHint = false; window.__ngStaticN = 0;
   try { if (audioPlayer) audioPlayer.reset(); } catch (e) {}
   try { pushDmcMemory(); } catch (eDmc) {}
   try { if (pcmPlayer) pcmPlayer.reset(); } catch (e2) {}
@@ -1088,7 +1089,7 @@ async function shellStop() {
   shellRunning = false; shellPaused = false;
   if (shellRaf) { cancelAnimationFrame(shellRaf); shellRaf = 0; }
   try {
-    var _hosts = [wasmHosts.bm, wasmHosts.fq, wasmHosts.jts, wasmHosts.ng];
+    var _hosts = [wasmHosts.ng];
     for (var _hi = 0; _hi < _hosts.length; _hi++) {
       try { if (_hosts[_hi] && _hosts[_hi].inst && typeof _hosts[_hi].batteryFlush === 'function') await _hosts[_hi].batteryFlush(true); } catch (_eF) {}
     }
@@ -1106,7 +1107,7 @@ async function shellStop() {
 try {
   window.addEventListener('pagehide', function () {
     try {
-      var _hs = [wasmHosts.bm, wasmHosts.fq, wasmHosts.jts, wasmHosts.ng];
+      var _hs = [wasmHosts.ng];
       for (var _i = 0; _i < _hs.length; _i++) {
         try { if (_hs[_i] && _hs[_i].inst && typeof _hs[_i].batteryFlush === 'function') _hs[_i].batteryFlush(true); } catch (_e) {}
       }
@@ -1130,11 +1131,11 @@ async function shellReset() {
     var emSp = String((eSp && eSp.message) || eSp).slice(0, 120);
     try { shellLog('reset spawn FAILED: ' + emSp); } catch (eL) {}
     try { toast(padToastEl, 'reset failed: ' + emSp, 8000); } catch (eT) {}
-    try { window.__bmTrapBanner = 'reset failed: ' + emSp; } catch (eB) {}
+    try { window.__ngTrapBanner = 'reset failed: ' + emSp; } catch (eB) {}
     throw eSp;
   }
   try { clearTrapBanner(); } catch (e) {}
-  window.__bmStaticHint = false; window.__bmStaticN = 0;
+  window.__ngStaticHint = false; window.__ngStaticN = 0;
   try { if (audioPlayer) audioPlayer.reset(); } catch (e) {}
   try { pushDmcMemory(); } catch (eDmc) {}
   try { if (pcmPlayer) pcmPlayer.reset(); } catch (e2) {}
@@ -1200,14 +1201,14 @@ function dlFailedToast(what, via) {
 // Report tap) runs the same single path: name dialog, then system share
 // sheet when it takes files, else direct download. Auto-reports stay
 // silent - a popup opening mid-crash would be hostile.
-window.__bmSavePending = null;
-window.__bmSaveResult = function (msg) {
-  var cb = window.__bmSavePending; window.__bmSavePending = null;
+window.__ngSavePending = null;
+window.__ngSaveResult = function (msg) {
+  var cb = window.__ngSavePending; window.__ngSavePending = null;
   if (cb) { try { cb(String(msg)); } catch (e) {} }
 }
-window.__bmFolderPending = null;
-window.__bmFolderResult = function (msg) {
-  var cb2 = window.__bmFolderPending; window.__bmFolderPending = null;
+window.__ngFolderPending = null;
+window.__ngFolderResult = function (msg) {
+  var cb2 = window.__ngFolderPending; window.__ngFolderPending = null;
   if (cb2) { try { cb2(String(msg)); } catch (e) {} }
 }
 function promptForName(defaultName) {
@@ -1370,12 +1371,12 @@ async function shellPickFolder() {
   }
   try { toast(padToastEl, "pick your save folder (one-time setup)...", 2500); } catch (eF1) {}
   var fr = await new Promise(function(resF) {
-    window.__bmFolderPending = resF;
+    window.__ngFolderPending = resF;
     var rF;
     try { rF = window.BMApk.pickSaveFolder(); }
-    catch (eF2) { window.__bmFolderPending = null; resF("bridge-error:" + String((eF2 && eF2.message) || eF2).slice(0, 60)); return; }
-    if (String(rF) !== "folder:opened") { window.__bmFolderPending = null; resF(String(rF)); return; }
-    setTimeout(function () { if (window.__bmFolderPending) { window.__bmFolderPending = null; resF("timeout-no-result"); } }, 180000);
+    catch (eF2) { window.__ngFolderPending = null; resF("bridge-error:" + String((eF2 && eF2.message) || eF2).slice(0, 60)); return; }
+    if (String(rF) !== "folder:opened") { window.__ngFolderPending = null; resF(String(rF)); return; }
+    setTimeout(function () { if (window.__ngFolderPending) { window.__ngFolderPending = null; resF("timeout-no-result"); } }, 180000);
   });
   var hd = false;
   try { hd = !!(window.BMApk.hasSaveFolder && window.BMApk.hasSaveFolder()); } catch (eF6) {}
@@ -1398,8 +1399,8 @@ async function shellFileAccess() {
     shellLog("all-files access ON");
     return "on";
   }
-  try { toast(padToastEl, "opening All-files access - turn ON BM-Web, then come back", 5000); } catch (eFA3) {}
-  shellLog("opening All-files access settings - turn ON BM-Web");
+  try { toast(padToastEl, "opening All-files access - turn ON NG-Web, then come back", 5000); } catch (eFA3) {}
+  shellLog("opening All-files access settings - turn ON NG-Web");
   try { return String(window.BMApk.openAllFilesSettings()); }
   catch (eFO) { return "bridge-error:" + String((eFO && eFO.message) || eFO).slice(0, 60); }
 }
@@ -1413,11 +1414,11 @@ async function shellExportMovie() {
   const crc = await currentRomCrc();
   const pi0 = activePackInfo();
   const m = makeMovieV2(pads, crc, { start: 0, anchorHash: null, engine: prefs.engine, game: activeGame(), pack: pi0.id, packCrc: pi0.crc });
-  var mdl = await saveJsonWithDialog(m, "bmmovie-f" + m.frame + ".json");
-  var shown = mdl.name || ("bmmovie-f" + m.frame + ".json");
+  var mdl = await saveJsonWithDialog(m, "ngmovie-f" + m.frame + ".json");
+  var shown = mdl.name || ("ngmovie-f" + m.frame + ".json");
   if (mdl.via === "cancelled") shellLog("movie export cancelled");
   else shellLog(dlOkLine("movie exported f=" + m.frame + " rom=" + crc, mdl.via, shown));
-  if (dlFailed(mdl.via)) { window.__bmLastTake = null; dlFailedToast("movie", mdl.via); }
+  if (dlFailed(mdl.via)) { window.__ngLastTake = null; dlFailedToast("movie", mdl.via); }
   else if (mdl.via !== "cancelled") toast(padToastEl, "movie saved f=" + m.frame, 2500);
   return m;
 }
@@ -1547,7 +1548,7 @@ async function replayLoadParsed(m) {
   if (rv === "ok") shellLog("replay rom ok crc=" + haveRom);
   else shellLog("replay rom unverifiable (movie=" + m.rom + " loaded=" + haveRom + ") - continuing");
   const ap = activePackInfo();
-  const mg = (m && m.game) || "bm";
+  const mg = (m && m.game) || "ng";
   if (mg !== activeGame()) throw new Error("movie-game movie=" + mg + " active=" + activeGame() + " (switch games to replay this movie)");
   if (m.pack && m.pack !== "unknown") {
     if (m.pack !== ap.id || (m.packCrc && m.packCrc !== "unknown" && m.packCrc !== ap.crc))
@@ -1707,11 +1708,11 @@ async function replayToggleRecord() {
     shellLog("finalizing take - opening save dialog (pads=" + pads.length + ")...");
     var m = null;
     try { const piR = activePackInfo(); m = makeMovieV2(pads, await currentRomCrc(), { start: replay.recording.start, anchorHash: replay.recording.hash, engine: prefs.engine, game: activeGame(), pack: piR.id, packCrc: piR.crc }); }
-    catch (eM) { m = { app: "bm-movie", v: 2, rom: "unknown", frame: 0, start: 0, anchorHash: null, engine: "unknown", pads: "", buildErr: String((eM && eM.message) || eM).slice(0, 80) }; shellLog("movie build failed - saving raw take instead"); }
+    catch (eM) { m = { app: "ng-movie", v: 2, rom: "unknown", frame: 0, start: 0, anchorHash: null, engine: "unknown", pads: "", buildErr: String((eM && eM.message) || eM).slice(0, 80) }; shellLog("movie build failed - saving raw take instead"); }
     shellLog("take built f=" + m.frame + " (" + pads.length + " pads) - opening name dialog...");
-    var tdl = await saveJsonWithDialog(m, "bmmovie-f" + m.frame + "-take" + m.start + ".json");
-    var tshown = tdl.name || ("bmmovie-f" + m.frame + "-take" + m.start + ".json");
-    window.__bmLastTake = m;
+    var tdl = await saveJsonWithDialog(m, "ngmovie-f" + m.frame + "-take" + m.start + ".json");
+    var tshown = tdl.name || ("ngmovie-f" + m.frame + "-take" + m.start + ".json");
+    window.__ngLastTake = m;
     if (tdl.via === "cancelled") shellLog("take save cancelled - take kept, tap Movie-down-arrow to save it");
     else shellLog(dlOkLine("take saved f=" + m.frame + " take@" + m.start + " anchor=" + m.anchorHash, tdl.via, tshown));
     if (dlFailed(tdl.via)) dlFailedToast("take", tdl.via);
@@ -1735,7 +1736,7 @@ async function replayToggleRecord() {
       await l2host.spawn(rpack, wasmURL());
     }
     try { clearTrapBanner(); } catch (e) {}
-    window.__bmStaticHint = false; window.__bmStaticN = 0;
+    window.__ngStaticHint = false; window.__ngStaticN = 0;
     try { if (audioPlayer) audioPlayer.reset(); } catch (e2) {}
     try { pushDmcMemory(); } catch (eDmc2) {}
     try { if (pcmPlayer) pcmPlayer.reset(); } catch (e3) {}
@@ -1868,8 +1869,8 @@ shotBtn.addEventListener("click", async () => {
   try {
     const u = shellScreenshot();
     const f = l2host.inst ? l2host.frame() : 0;
-    var sdl = await savePngWithDialog(u, "bmshot-f" + f + ".png");
-    var sShown = sdl.name || ("bmshot-f" + f + ".png");
+    var sdl = await savePngWithDialog(u, "ngshot-f" + f + ".png");
+    var sShown = sdl.name || ("ngshot-f" + f + ".png");
     if (sdl.via === "cancelled") shellLog("shot cancelled");
     else shellLog(dlOkLine("shot f=" + f + " " + u.length + "B", sdl.via, sShown));
     if (dlFailed(sdl.via)) dlFailedToast("shot", sdl.via);
@@ -1945,36 +1946,16 @@ swapABInput.addEventListener("change", () => {
   prefs.swapAB = !!swapABInput.checked; padFlags.swapAB = prefs.swapAB; savePrefs(prefs);
   shellLog("swap A/B " + (prefs.swapAB ? "on" : "off"));
 });
-// ---- P1 editor on its own view (hash route #/editor) ----
+// ---- NG editor on its own view (hash route #/editor) ----
 // The play page was cluttered with the editor inline, so the editor now
 // lives on its own view: #/editor hides the play UI (controls, ROM loader,
-// video, logs, pack row) and shows only a slim header + the editor.
-// Deep-linkable, Back returns to play, level persists, opens on the live
-// game area when the engine is running.
-let editorModPromise = null;
-function getEditorMod() {
-  if (!editorModPromise) editorModPromise = import("./ui/editor.js");
-  return editorModPromise;
-}
-let fqEditorModPromise = null;
-function getFQMod() {
-  if (!fqEditorModPromise) fqEditorModPromise = import("./ui/fqeditor.js");
-  return fqEditorModPromise;
-}
-let jtsEditorModPromise = null;
-function getJTSMod() {
-  if (!jtsEditorModPromise) jtsEditorModPromise = import("./ui/jtseditor.js");
-  return jtsEditorModPromise;
-}
+// video, logs, pack row) and shows only a slim header + the NG editor.
+// Deep-linkable, Back returns to play, opens against the stock NG pack.
+
 let ngEditorModPromise = null;
 function getNGMod() {
   if (!ngEditorModPromise) ngEditorModPromise = import("./ui/ngeditor.js");
   return ngEditorModPromise;
-}
-let cv2EditorModPromise = null;
-function getCV2Mod() {
-  if (!cv2EditorModPromise) cv2EditorModPromise = import("./ui/cv2editor.js");
-  return cv2EditorModPromise;
 }
 function editorApiObj() {
   return {
@@ -1987,16 +1968,6 @@ function editorApiObj() {
     saveJson: (obj, name) => saveJsonWithDialog(obj, name),
     saveBlob: (blob, durl, name, mime) => saveBlobWithDialog(blob, durl, name, mime),
   };
-}
-function currentAreaLevel() {
-  try {
-    const ex = l2host && l2host.inst && l2host.inst.exports;
-    if (ex && typeof ex.bm_ram_rd === "function") {
-      const a = ex.bm_ram_rd(0x14) & 15;
-      return a < 8 ? a + 9 : a - 7;
-    }
-  } catch (e) {}
-  return null;
 }
 function ensureEditorHeader() {
   let h = document.getElementById("editorHeader");
@@ -2015,125 +1986,83 @@ function ensureEditorHeader() {
     } catch (e) { setEditorView(false); }
   });
   const t = document.createElement("b");
-  t.textContent = "Level editor";
+  t.textContent = "NG editor";
   const s = document.createElement("span");
   s.id = "editorHeaderStatus";
   s.style.cssText = "font-size:12px;opacity:0.8";
   h.appendChild(back); h.appendChild(t); h.appendChild(s);
-  const ctn = document.getElementById("editorCtn");
+  const ctn = document.getElementById("ngEditorCtn");
   if (ctn && ctn.parentNode) ctn.parentNode.insertBefore(h, ctn);
   else document.body.insertBefore(h, document.body.firstChild);
   return h;
 }
 function eachPlayEl(fn) {
-  const ids = ["shellGrid", "playCtn", "touchCtn", "gameCanvas", "pickBtn", "romInput", "dropEl", "wipeBtn", "metaEl", "logEl", "shellStatus", "probeEl", "tweaksCtn", "fqTweaksCtn", "jtsTweaksCtn", "ngTweaksCtn", "enhanceCtn", "fqEnhanceCtn", "gameSel", "romStatus"];
+  const ids = ["shellGrid", "playCtn", "touchCtn", "gameCanvas", "pickBtn", "romInput", "dropEl", "wipeBtn", "metaEl", "logEl", "shellStatus", "probeEl", "ngTweaksCtn", "gameSel", "romStatus"];
   for (const id of ids) {
     const e = document.getElementById(id);
-    if (e && !e.closest("#editorCtn") && !e.closest("#editorHeader")) fn(e);
+    if (e && !e.closest("#ngEditorCtn") && !e.closest("#editorHeader")) fn(e);
   }
   document.querySelectorAll(".shellRow").forEach((e) => {
-    if (!e.closest("#editorCtn") && !e.closest("#fqEditorCtn") && !e.closest("#jtsEditorCtn") && !e.closest("#ngEditorCtn") && !e.closest("#cv2EditorCtn")) fn(e);
+    if (!e.closest("#ngEditorCtn")) fn(e);
   });
   document.querySelectorAll("h3").forEach((e) => {
-    if (e.closest("#editorCtn")) return;
+    if (e.closest("#ngEditorCtn")) return;
     if (/game|rom loader|video/i.test(e.textContent || "")) fn(e);
   });
   document.querySelectorAll("p").forEach((e) => {
-    if (e.closest("#editorCtn")) return;
+    if (e.closest("#ngEditorCtn")) return;
     if (/movie records automatically/i.test(e.textContent || "")) fn(e);
   });
   document.querySelectorAll("details").forEach((e) => {
-    if (!e.closest("#editorCtn")) fn(e);
+    if (!e.closest("#ngEditorCtn")) fn(e);
   });
   const wb = document.getElementById("wipeBtn");
-  if (wb && wb.parentNode && !wb.parentNode.closest("#editorCtn")) fn(wb.parentNode);
+  if (wb && wb.parentNode && !wb.parentNode.closest("#ngEditorCtn")) fn(wb.parentNode);
 }
 function setEditorView(on) {
   const header = ensureEditorHeader();
   header.hidden = !on;
-  window.__bmEditorView = !!on;
+  window.__ngEditorView = !!on;
   try {
     const hs = document.getElementById("editorHeaderStatus");
-    if (hs) hs.textContent = on ? ("level " + ((window.__bmEditorLevel || "") || "")) : "";
+    if (hs) hs.textContent = on ? "ng editor" : "";
   } catch (e) {}
   if (on) {
     eachPlayEl((e) => {
-      if (e.dataset.bmPrevHidden === undefined) e.dataset.bmPrevHidden = e.hidden ? "1" : "0";
+      if (e.dataset.ngPrevHidden === undefined) e.dataset.ngPrevHidden = e.hidden ? "1" : "0";
       e.hidden = true;
     });
   } else {
     eachPlayEl((e) => {
-      if (e.dataset.bmPrevHidden !== undefined) {
-        e.hidden = e.dataset.bmPrevHidden === "1";
-        delete e.dataset.bmPrevHidden;
+      if (e.dataset.ngPrevHidden !== undefined) {
+        e.hidden = e.dataset.ngPrevHidden === "1";
+        delete e.dataset.ngPrevHidden;
       } else e.hidden = false;
     });
     try {
-      const m = editorModPromise;
-      if (m) getEditorMod().then((mod) => { try { mod.closeEditor(); } catch (e) {} }).catch(() => {});
-    } catch (e) {}
-    try {
-      if (fqEditorModPromise) getFQMod().then((mod) => { try { mod.closeFQEditor(); } catch (e) {} }).catch(() => {});
-      if (jtsEditorModPromise) getJTSMod().then((mod) => { try { mod.closeJTSEditor(); } catch (e) {} }).catch(() => {});
       if (ngEditorModPromise) getNGMod().then((mod) => { try { mod.closeNGEditor(); } catch (e) {} }).catch(() => {});
-      if (cv2EditorModPromise) getCV2Mod().then((mod) => { try { mod.closeCV2Editor(); } catch (e) {} }).catch(() => {});
     } catch (e2) {}
-    for (const cid of ["editorCtn", "fqEditorCtn", "jtsEditorCtn", "ngEditorCtn", "cv2EditorCtn"]) { try { const ctn = document.getElementById(cid); if (ctn) ctn.hidden = true; } catch (e3) {} }
+
+    for (const cid of ["ngEditorCtn"]) { try { const ctn = document.getElementById(cid); if (ctn) ctn.hidden = true; } catch (e3) {} }
   }
   try { window.scrollTo(0, 0); } catch (e) {}
 }
 async function openEditorView() {
   const g0 = activeGame();
-  if (g0 === "cv2") {
-    setEditorView(true);
-    try {
-      const mod = await getCV2Mod();
-      const ok = await mod.openCV2Editor(editorApiObj(), { game: g0 });
-      try { const hs = document.getElementById("editorHeaderStatus"); if (hs) hs.textContent = "cv2 stats"; } catch (e) {}
-      if (!ok) shellLog("editor: pick a ROM on the play page first (Back returns)");
-    } catch (e) { shellLog("editor err " + String((e && e.message) || e).slice(0, 120)); }
-    return;
-  }
-  if (g0 === "fq" || g0 === "jts" || g0 === "ng") {
-    setEditorView(true);
-    try {
-      const mod = g0 === "fq" ? await getFQMod() : (g0 === "jts" ? await getJTSMod() : await getNGMod());
-      const ok = g0 === "fq" ? await mod.openFQEditor(editorApiObj(), { game: g0 }) : (g0 === "jts" ? await mod.openJTSEditor(editorApiObj(), { game: g0 }) : await mod.openNGEditor(editorApiObj(), { game: g0 }));
-      try { const hs = document.getElementById("editorHeaderStatus"); if (hs) hs.textContent = g0 === "fq" ? "fq waves" : (g0 === "jts" ? "jts screens" : "ng damage"); } catch (e) {}
-      if (!ok) shellLog("editor: pick a ROM on the play page first (Back returns)");
-    } catch (e) { shellLog("editor err " + String((e && e.message) || e).slice(0, 120)); }
-    return;
-  }
-  if (g0 !== "bm") {
-    shellLog("no editor for game: " + g0);
-    try { if (location.hash === "#/editor") location.hash = "#/"; } catch (e) {}
-    setEditorView(false);
-    return;
-  }
   setEditorView(true);
   try {
-    const mod = await getEditorMod();
-    const lvl = currentAreaLevel();
-    window.__bmEditorLevel = lvl || window.__bmEditorLevel || null;
-    const ok = await mod.openEditor(editorApiObj(), lvl ? { initialLevel: lvl } : undefined);
-    try {
-      const hs = document.getElementById("editorHeaderStatus");
-      if (hs) hs.textContent = "level " + mod.getEditorLevel() + (lvl ? " (from game area)" : "");
-    } catch (e) {}
+    const mod = await getNGMod();
+    const ok = await mod.openNGEditor(editorApiObj(), { game: g0 });
+    try { const hs = document.getElementById("editorHeaderStatus"); if (hs) hs.textContent = "ng editor"; } catch (e) {}
     if (!ok) shellLog("editor: pick a ROM on the play page first (Back returns)");
-    try {
-      const sel = document.getElementById("edLevelSel");
-      if (sel) sel.addEventListener("change", () => {
-        try { window.__bmEditorLevel = sel.value | 0; } catch (e) {}
-      });
-    } catch (e) {}
   } catch (e) { shellLog("editor err " + String((e && e.message) || e).slice(0, 120)); }
 }
+
 function editorRoute() {
   try {
     if (location.hash === "#/editor") { openEditorView(); return; }
   } catch (e) {}
-  if (window.__bmEditorView) setEditorView(false);
+  if (window.__ngEditorView) setEditorView(false);
 }
 const editorBtn = document.getElementById("editorBtn");
 if (editorBtn) editorBtn.addEventListener("click", async () => {
@@ -2219,7 +2148,7 @@ if (packSel) {
       if (!prefs.pack || prefs.pack === "stock") { shellLog("pack export: stock is not exportable (import a custom pack first)"); return; }
       const doc = await loadCustomPack(prefs.pack);
       if (!doc) { shellLog("pack export: active pack missing"); return; }
-      await saveJsonWithDialog(doc, "bm-pack-" + prefs.pack + ".json");
+      await saveJsonWithDialog(doc, "ng-pack-" + prefs.pack + ".json");
       shellLog("pack exported: " + prefs.pack);
     } catch (e) { shellLog("pack export err " + String((e && e.message) || e).slice(0, 80)); }
   });
@@ -2246,7 +2175,7 @@ if (packSel) {
           try { fr.readAsDataURL(blob); } catch (ee2) { res2(null); }
         });
       } catch (e) { durl = null; }
-      const dl = await saveBlobWithDialog(blob, durl, "bm-pack-" + prefs.pack + ".ips", "application/octet-stream");
+      const dl = await saveBlobWithDialog(blob, durl, "ng-pack-" + prefs.pack + ".ips", "application/octet-stream");
       if (dl.via === "cancelled") shellLog("ips export cancelled");
       else shellLog("ips exported: " + prefs.pack + " (" + v.clean.length + " patches, " + r.bytes.length + "B)" + (dl.name ? " -> " + dl.name : ""));
     } catch (e) { shellLog("ips export err " + String((e && e.message) || e).slice(0, 80)); }
@@ -2299,7 +2228,7 @@ swapXYInput.addEventListener("change", () => {
 // panel, FQ-JTS PAR-verified panels, NG Redux-tune).
 function syncGameUI() {
   const g = activeGame();
-  const isBM = (g === "bm");
+  // NG-only shell: one game, one tweaks panel, NG editor.
   try { const gs = document.getElementById("gameSel"); if (gs) gs.value = g; } catch (e) {}
   try {
     const es = document.getElementById("engineSel");
@@ -2310,40 +2239,23 @@ function syncGameUI() {
       if (es.value !== prefs.engine) es.value = prefs.engine;
     }
   } catch (e) {}
-  // Tweaks are per-game now (BM + FQ-JTS + NG panels): only the
-  // active game's panel shows. Enhancements are per-game too
-  // (BM entrance saves, FQ auto-saves/map); each panel shows for its game.
   try {
-    const bm = document.getElementById("tweaksCtn"); if (bm) bm.hidden = !isBM;
-    const fq = document.getElementById("fqTweaksCtn"); if (fq) fq.hidden = g !== "fq";
-    const jt = document.getElementById("jtsTweaksCtn"); if (jt) jt.hidden = g !== "jts";
     const ng = document.getElementById("ngTweaksCtn"); if (ng) ng.hidden = g !== "ng";
-    const ec = document.getElementById("enhanceCtn"); if (ec) ec.hidden = !isBM;
-    const fec = document.getElementById("fqEnhanceCtn"); if (fec) fec.hidden = g !== "fq";
   } catch (e) {}
-  try {
-    if (!isBM) {
-      const ec2 = document.getElementById("editorCtn"); if (ec2) ec2.hidden = true;
-      const fq2 = document.getElementById("fqEditorCtn"); if (fq2) fq2.hidden = true;
-      const jt2 = document.getElementById("jtsEditorCtn"); if (jt2) jt2.hidden = true;
-      const ng2 = document.getElementById("ngEditorCtn"); if (ng2) ng2.hidden = true;
-      const eh2 = document.getElementById("editorHeader"); if (eh2) eh2.hidden = true;
-      window.__bmEditorView = false;
-    }
-  } catch (e2) {}
   try {
     const ps = document.getElementById("packSel");
     const packRow = ps ? ps.closest(".shellRow") : null;
-    // C1: pack management (select/import/export/delete) is per-game for
-    // all games (overlay + IPS are game-agnostic); per-game editors
-    // (BM levels, FQ waves, JTS screens) all save through custom packs.
+    // Pack management (select/import/export/delete); overlay + IPS are
+    // game-agnostic. The NG editor saves through custom packs.
+    
     if (packRow) packRow.hidden = false;
     const eb = document.getElementById("editorBtn");
     if (eb) eb.hidden = !gameDef(g).editor;
   } catch (e) {}
 }
+
 async function switchGame(g) {
-  if (!GAMES[g]) g = "bm";
+  if (!GAMES[g]) g = "ng";
   if (g === activeGame()) { syncGameUI(); return g; }
   try { if (shellRunning) await shellStop(); } catch (e) {}
   try { l2host.terminate(); } catch (e2) {}
@@ -2508,81 +2420,36 @@ function buildPadRemap() {
 buildKeyRemap();
 buildPadRemap();
 try {
-  buildTweaksPanel({
-    ram: () => (wasmHost.inst && wasmHost.inst.exports && wasmHost.inst.exports.bm_ram_wr) ? wasmHost.inst.exports : null,
-    warp: (a) => wasmHost.inst.exports.bm_warp(a),
-    engine: () => prefs.engine,
-    log: shellLog,
-  });
-  wasmHost.cheatsApply = function (ex) { try { applyTweaks(ex); } catch (e) {} };
-  buildFQTweaksPanel({
-    ram: () => (wasmHosts.fq.inst && wasmHosts.fq.inst.exports && typeof wasmHosts.fq.inst.exports.fq_ram_rd === "function") ? wasmHosts.fq.inst.exports : null,
-    engine: () => prefs.engine,
-    log: shellLog,
-  });
-  wasmHosts.fq.cheatsApply = function (ex) { try { applyFQTweaks(ex); } catch (e) {} };
-  buildJTSTweaksPanel({
-    ram: () => (wasmHosts.jts.inst && wasmHosts.jts.inst.exports && typeof wasmHosts.jts.inst.exports.jts_ram_rd === "function") ? wasmHosts.jts.inst.exports : null,
-    engine: () => prefs.engine,
-    log: shellLog,
-  });
-  wasmHosts.jts.cheatsApply = function (ex) { try { applyJTSTweaks(ex); } catch (e) {} };
   buildNGTweaksPanel({
     ram: () => (wasmHosts.ng.inst && wasmHosts.ng.inst.exports && typeof wasmHosts.ng.inst.exports.ng_ram_rd === "function") ? wasmHosts.ng.inst.exports : null,
     engine: () => prefs.engine,
     log: shellLog,
   });
   wasmHosts.ng.cheatsApply = function (ex) { try { applyNGTweaks(ex); } catch (e) {} };
-try {
-  const enhanceApply = buildEnhancePanel({
-    pad: () => padBus.getMask(),
-    slot: () => Math.max(1, Math.min(8, parseInt(slotSel.value, 10) || 1)),
-    engine: () => prefs.engine,
-    pack: () => (l2host && l2host.pack) || null,
-    packTag: () => l2host.packTag(),
-    host: () => wasmHost,
-    frame: () => l2host.frame(),
-    log: shellLog,
-  });
-  wasmHost.entranceApply = function (ex) { try { enhanceApply(ex); } catch (e) {} };
-} catch (e) { shellLog("enhance err " + String((e && e.message) || e).slice(0, 80)); }
-try {
-  const fqEnhanceApply = buildFQEnhancePanel({
-    pad: () => padBus.getMask(),
-    slot: () => Math.max(1, Math.min(8, parseInt(slotSel.value, 10) || 1)),
-    engine: () => prefs.engine,
-    pack: () => (l2host && l2host.pack) || null,
-    packTag: () => l2host.packTag(),
-    host: () => wasmHosts.fq,
-    frame: () => l2host.frame(),
-    log: shellLog,
-  });
-  wasmHosts.fq.entranceApply = function (ex) { try { fqEnhanceApply(ex); } catch (e) {} };
-} catch (e) { shellLog("fq enhance err " + String((e && e.message) || e).slice(0, 80)); }
-
 } catch (e) { shellLog("tweaks err " + String((e && e.message) || e).slice(0, 80)); }
-// Phase B: panels build after the picker block; re-sync visibility for the persisted game.
+
+// NG panels build after the picker block; re-sync visibility for the persisted game.
 try { syncGameUI(); } catch (e) {}
 setInterval(() => {
   try {
     if (!shellStatusEl) return;
     var jb = "off";
     try { jb = (window.BMApk && typeof window.BMApk.saveDirect === "function") ? "on" : "off"; } catch (eJB) { jb = "off"; }
-    if (window.__bmTrapBanner) shellStatusEl.textContent = window.__bmTrapBanner + " - paused; Report saves bmbug, Reset restarts | " + fmtStatus(window.BM.stats()) + " | " + (window.__bmWww || "") + " bridge:" + jb;
-    else shellStatusEl.textContent = fmtStatus(window.BM.stats()) + " | " + (window.__bmWww || "") + " bridge:" + jb;
+    if (window.__ngTrapBanner) shellStatusEl.textContent = window.__ngTrapBanner + " - paused; Report saves ngbug, Reset restarts | " + fmtStatus(window.BM.stats()) + " | " + (window.__ngWww || "") + " bridge:" + jb;
+    else shellStatusEl.textContent = fmtStatus(window.BM.stats()) + " | " + (window.__ngWww || "") + " bridge:" + jb;
   } catch (e) {}
 }, 500);
 shellLog("shell ready: packs, editor, saves, movies, settings");
 try {
     (async function () {
       var urls = ["PACKAGING.json"];
-      try { if (window.__BM_BASE) urls.push(window.__BM_BASE + "PACKAGING.json"); } catch (eB) {}
+      try { if (window.__NG_BASE) urls.push(window.__NG_BASE + "PACKAGING.json"); } catch (eB) {}
       for (var ui = 0; ui < urls.length; ui++) {
         try {
           var rr = await fetch(urls[ui]);
           if (!rr.ok) continue;
           var qq = await rr.json();
-          if (qq) { window.__bmWww = "www v" + qq.version; shellLog("www v" + qq.version + " git " + (qq.git || "?") + " built " + (qq.built || "?")); return; }
+          if (qq) { window.__ngWww = "www v" + qq.version; shellLog("www v" + qq.version + " git " + (qq.git || "?") + " built " + (qq.built || "?")); return; }
         } catch (eU) {}
       }
     })();
@@ -2596,10 +2463,10 @@ try {
     }
   } catch (eB2) {}
 
-const fail6 = (s) => { document.title = "BM-L6-FAIL:" + s; };
+const fail6 = (s) => { document.title = "NG-L6-FAIL:" + s; };
 
 async function selfTestL6() {
-  document.title = "BM-L6-RUNNING";
+  document.title = "NG-L6-RUNNING";
   try {
     const need = ["startBtn", "stopBtn", "resetBtn", "pauseBtn", "slotSel", "saveBtn", "loadBtn", "shotBtn", "scaleSel", "filterSel", "fsBtn", "volumeInput", "muteBtn", "shellStatus", "logEl", "playCtn", "gameCanvas"];
     for (const id of need) {
@@ -2629,9 +2496,9 @@ async function selfTestL6() {
     slotSel.value = String(prefs.slot); scaleSel.value = prefs.scale; filterSel.value = prefs.filter;
     volumeInput.value = String(Math.round(prefs.volume * 100));
     syncAudioToPrefs(); applyVideoPrefs();
-    statusEl.textContent = "L6: shell session via BM.start";
+    statusEl.textContent = "L6: shell session via NG.start";
     const seedPack = await l2ensurePackForTest();
-    await savePack(seedPack);
+    await savePack(seedPack, "ng");
     await window.BM.start();
     await window.BM.pause(true);
     if (l2host.frame() !== 0) return fail6("start-frame:" + l2host.frame());
@@ -2680,14 +2547,14 @@ async function selfTestL6() {
     if (window.BM.stats().running) return fail6("stop-running");
     statusEl.textContent = "L6 shell PASS f=" + f0;
     shellLog("L6 self-test PASS f=" + f0 + " hash=" + h0.toString(16));
-    document.title = "BM-L6-PASS";
+    document.title = "NG-L6-PASS";
   } catch (e) { fail6("exc:" + String((e && e.message) || e).slice(0, 80)); }
 }
 async function selfTestL6Save() {
-  document.title = "BM-L6-RUNNING";
+  document.title = "NG-L6-RUNNING";
   try {
     const pack = await l2ensurePackForTest();
-    await savePack(pack);
+    await savePack(pack, "ng");
     await window.BM.start();
     await window.BM.pause(true);
     await window.BM.reset();
@@ -2699,16 +2566,16 @@ async function selfTestL6Save() {
     if (l2host.frame() !== 3000) return fail6("save-frame:" + l2host.frame());
     await window.BM.save(7);
     const h = l2host.hash().toString(16);
-    document.title = "BM-L6-SAVED:" + l2host.frame() + ":" + h;
+    document.title = "NG-L6-SAVED:" + l2host.frame() + ":" + h;
   } catch (e) { fail6("exc:" + String((e && e.message) || e).slice(0, 80)); }
 }
 async function selfTestL6Reload() {
-  document.title = "BM-L6-RUNNING";
+  document.title = "NG-L6-RUNNING";
   try {
     const want = qs.get("want") || "";
     const parts = want.split(":");
     if (parts.length !== 2) return fail6("no-want");
-    const pack = await loadPack();
+    const pack = await loadPack("ng");
     if (!pack || !validatePack(pack).ok) return fail6("pack-norestore");
     await window.BM.start();
     await window.BM.pause(true);
@@ -2719,7 +2586,7 @@ async function selfTestL6Reload() {
     let nz = 0;
     for (let i = 0; i < v.length; i++) if (v[i] !== 0) nz++;
     if (nz < 1000) return fail6("video-blank");
-    document.title = "BM-L6-RESTORED:" + f + ":" + h;
+    document.title = "NG-L6-RESTORED:" + f + ":" + h;
     statusEl.textContent = "pack + slot 7 restored, f=" + f;
   } catch (e) { fail6("exc:" + String((e && e.message) || e).slice(0, 80)); }
 }
@@ -2941,8 +2808,8 @@ async function shellAutoFaultReport(errMsg) {
 }
 async function shellManualReport() {
   var r = await buildBugReport(l2host, prefs.engine, () => loadRomId(activeGame()), logTail, "manual", activePackInfo());
-  var mdl = await saveJsonWithDialog(r, "bmbug-f" + r.frame + "-manual.json");
-  var mShown = mdl.name || ("bmbug-f" + r.frame + "-manual.json");
+  var mdl = await saveJsonWithDialog(r, "ngbug-f" + r.frame + "-manual.json");
+  var mShown = mdl.name || ("ngbug-f" + r.frame + "-manual.json");
   if (mdl.via === "cancelled") shellLog("bugreport save cancelled");
   else shellLog("bugreport f=" + r.frame + " via " + mdl.via + " -> Downloads/" + mShown);
   if (dlFailed(mdl.via)) dlFailedToast("bugreport", mdl.via);

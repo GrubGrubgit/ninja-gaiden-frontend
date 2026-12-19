@@ -1,27 +1,12 @@
 // IndexedDB cache: rom identity, versioned packs, save slots. Browser only.
 import { DB_NAME, STORES } from "./schema.js";
-// Phase B per-game IDB namespaces. BM keeps the legacy keys ('v1', 'id',
-// 'slot-N::pack', 'entrance-N::pack', 'visits::pack') so existing caches and
-// saves keep loading; FQ/JTS/NG get game-infixed keys. Save-load falls back
-// new -> legacy-pack -> bare slot so nothing ever orphans.
-export function packKey(game) {
-  if (typeof game === 'string' && game && game !== 'bm' && /^[A-Za-z0-9-]+$/.test(game)) return 'v1-' + game;
-  return 'v1';
-}
-export function romKey(game) {
-  if (typeof game === 'string' && game && game !== 'bm' && /^[A-Za-z0-9-]+$/.test(game)) return 'id-' + game;
-  return 'id';
-}
-export function gameInfix(game) {
-  if (typeof game === 'string' && game && game !== 'bm' && /^[A-Za-z0-9-]+$/.test(game)) return '::' + game;
-  return '';
-}
-export function keyGame(key) {
-  var parts = String(key).split('::');
-  if (parts.length >= 3 && (parts[1] === 'fq' || parts[1] === 'jts' || parts[1] === 'ng')) return parts[1];
-  if (parts.length >= 2 && parts[0] === 'visits' && (parts[1] === 'fq' || parts[1] === 'jts' || parts[1] === 'ng')) return parts[1];
-  return 'bm';
-}
+// NG-only IDB namespaces (single game in this fork). Key formats are
+// unchanged from the multi-game shell for the ng game: pack v1-ng,
+// rom id-ng, saves slot-N::ng::<packId> (bare slot-N legacy fallback).
+export function packKey(game) { return 'v1-ng'; }
+export function romKey(game) { return 'id-ng'; }
+export function gameInfix(game) { return '::ng'; }
+export function keyGame(key) { return 'ng'; }
 
 function openDb() {
   return new Promise((res, rej) => {
@@ -46,7 +31,7 @@ function tx(db, store, mode, fn) {
 export async function savePack(pack, game) {
   const db = await openDb();
   await tx(db, STORES.packs, "readwrite", s => s.put(pack, packKey(game)));
-  await tx(db, STORES.rom, "readwrite", s => s.put({ key: romKey(game), game: game || "bm", sourceName: pack.meta.sourceName, crc32: pack.meta.crc32, md5: pack.meta.md5, savedAt: new Date().toISOString() }, romKey(game)));
+  await tx(db, STORES.rom, "readwrite", s => s.put({ key: romKey(game), game: game || "ng", sourceName: pack.meta.sourceName, crc32: pack.meta.crc32, md5: pack.meta.md5, savedAt: new Date().toISOString() }, romKey(game)));
   db.close();
 }
 export async function loadPack(game) {
@@ -60,12 +45,10 @@ export async function wipeAll() {
   for (const k of Object.keys(STORES)) await tx(db, STORES[k], "readwrite", s => s.clear());
   db.close();
 }
-// Phase B: per-game wipe. BM (legacy unmarked keys) owns every save key
-// that is not explicitly fq/jts/ng-marked; non-BM wipes only touch their own
-// infix-marked keys plus their pack/rom entries. wipeAll (full clear) stays
-// for the headless L1 self-tests.
+// Per-game wipe (NG only here): removes the ng pack/rom entries plus
+// every ng-marked save key. wipeAll (full clear) stays for headless L1 tests.
 export async function wipeGame(game) {
-  const g = (typeof game === "string" && game) ? game : "bm";
+  const g = (typeof game === "string" && game) ? game : "ng";
   const db = await openDb();
   await tx(db, STORES.packs, "readwrite", s => s.delete(packKey(g)));
   await tx(db, STORES.rom, "readwrite", s => s.delete(romKey(g)));
@@ -89,7 +72,7 @@ export function slotKeyFor(n, packId, game) {
   const base = "slot-" + (n | 0);
   if (typeof packId !== "string" || !packId.length || packId === "unknown") return base;
   if (!/^[A-Za-z0-9-]+$/.test(packId)) return base;
-  return base + gameInfix(game) + "::" + packId;
+  return base + "::ng::" + packId;
 }
 export async function saveSlot(n, data) {
   const key = slotKeyFor(n, data && data.pack, data && data.game);
@@ -98,16 +81,13 @@ export async function saveSlot(n, data) {
   db.close();
 }
 export async function loadSlot(n, packId, game) {
-  const keys = [];
-  if (typeof game === "string" && game && game !== "bm") keys.push(slotKeyFor(n, packId, game));
-  keys.push(slotKeyFor(n, packId));
-  const legacy = "slot-" + (n | 0);
-  if (keys.indexOf(legacy) < 0) keys.push(legacy);
+  const keys = [slotKeyFor(n, packId, "ng")];
+  if (typeof packId === "string" && packId && packId !== "unknown" && /^[A-Za-z0-9-]+$/.test(packId)) keys.push("slot-" + (n | 0) + "::" + packId);
+  keys.push("slot-" + (n | 0));
   const db = await openDb();
   let d = null;
   for (let ki = 0; ki < keys.length; ki++) {
-    const k = keys[ki];
-    d = await tx(db, STORES.saves, "readonly", s => s.get(k));
+    d = await tx(db, STORES.saves, "readonly", s => s.get(keys[ki]));
     if (d != null) break;
   }
   db.close();
@@ -144,70 +124,17 @@ export async function listCustomPackIds() {
   return (keys || []).filter(k => typeof k === "string" && k.indexOf("custom-") === 0).map(k => k.slice(7));
 }
 
-// Entrance saves (P4): exact-state snapshots, keyed apart from replay
-// slots so the two systems never clobber each other. No legacy fallback
-// (new namespace). Shape: {v:3, kind:'entrance', engine:'wasm', pack,
-// packCrc, frame, hash, area, x, y, savedAt, bytes:[...]}.
-export function entranceKeyFor(n, packId, game) {
-  const base = 'entrance-' + (n | 0);
-  if (typeof packId !== 'string' || !packId.length || packId === 'unknown') return base;
-  if (!/^[A-Za-z0-9-]+$/.test(packId)) return base;
-  return base + gameInfix(game) + '::' + packId;
-}
-export async function saveEntrance(n, data) {
-  const key = entranceKeyFor(n, data && data.pack, data && data.game);
-  const db = await openDb();
-  await tx(db, STORES.saves, 'readwrite', s => s.put(data, key));
-  db.close();
-}
-export async function loadEntrance(n, packId, game) {
-  const key = entranceKeyFor(n, packId, game);
-  const db = await openDb();
-  const d = await tx(db, STORES.saves, 'readonly', s => s.get(key));
-  db.close();
-  return d || null;
-}
-
-
-// Exploration visits (E8-M2): per-pack 128B visited-screens record.
-// Shape: {v:1, kind:'visits', pack, packCrc, savedAt, bytes:[128]}.
-// The engine holds a live monotonic cache; this record is the truth the
-// shell union-merges (bitwise OR, order-independent) on pack switches,
-// pregame edges and every 240 dirty frames.
-export function visitKeyFor(packId, game) {
-  const base = 'visits';
-  if (typeof packId !== 'string' || !packId.length || packId === 'unknown') return base + gameInfix(game);
-  if (!/^[A-Za-z0-9-]+$/.test(packId)) return base + gameInfix(game);
-  return base + gameInfix(game) + '::' + packId;
-}
-export async function saveVisits(packId, data, game) {
-  const key = visitKeyFor(packId, game || (data && data.game));
-  const db = await openDb();
-  await tx(db, STORES.saves, 'readwrite', s => s.put(data, key));
-  db.close();
-}
-export async function loadVisits(packId, game) {
-  const key = visitKeyFor(packId, game);
-  const db = await openDb();
-  const d = await tx(db, STORES.saves, 'readonly', s => s.get(key));
-  db.close();
-  return d || null;
-}
-
-
 // Battery-backed WRAM (S2 SRAM-cart): raw 8KB cart image per game+ROM,
 // keyed apart from replay/entrance/visits slots. Shape: {v:1, kind:'wram',
 // game, crc, savedAt, bytes:[8192]}. No schema change (lives in STORES.saves).
 export function wramKey(game, crc) {
-  var g = 'bm';
-  if (typeof game === 'string' && game) {
-    if (game === 'bm') g = 'bm';
-    else if (/^[A-Za-z0-9-]+$/.test(game)) g = game;
-  }
+  var g = 'ng';
+  if (typeof game === 'string' && game && game !== 'bm' && /^[A-Za-z0-9-]+$/.test(game)) g = game;
   var c = String(crc == null ? '' : crc);
   if (!/^[A-Za-z0-9-]+$/.test(c)) c = 'unknown';
   return 'wram::' + g + '::' + c;
 }
+
 export function wramDirty(a, b) {
   if (a == null || b == null) return a !== b;
   var x = (a instanceof Uint8Array) ? a : Uint8Array.from(a);
@@ -225,7 +152,7 @@ export async function saveWram(game, crc, bytes) {
   var key = wramKey(game, crc);
   if (/::unknown$/.test(key)) throw new Error('wram-crc:unknown');
   var arr = wramBytesArray(bytes);
-  var g = (typeof game === 'string' && game) ? game : 'bm';
+  var g = (typeof game === 'string' && game) ? game : 'ng';
   var data = { v: 1, kind: 'wram', game: g, crc: String(crc), savedAt: new Date().toISOString(), bytes: arr };
   const db = await openDb();
   await tx(db, STORES.saves, 'readwrite', s => s.put(data, key));

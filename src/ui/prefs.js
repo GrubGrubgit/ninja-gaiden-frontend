@@ -2,7 +2,7 @@ import { GAME_ORDER } from '../games.js';
 // src/ui/prefs.js -- shell preferences, persisted in localStorage.
 // Scale/filter/volume/muted/slot/engine/pad-swaps survive reload; engine
 // saves live in IDB.
-const KEY = "bm-prefs-v1";
+const KEY = "ninja-gaiden-prefs-v1";
 export const NES_BUTTONS = Object.freeze([
   { key: "up", label: "Up", mask: 16 },
   { key: "down", label: "Down", mask: 32 },
@@ -27,7 +27,7 @@ export const PREF_DEFAULTS = Object.freeze({
   engine: "wasm", swapAB: false, swapXY: false, touch: true,
   scaleFactor: "auto", touchSize: 1, touchOpacity: 1,
   keymap: null, padmap: null,
-  pack: "stock", game: "bm",
+  pack: "stock", game: "ng",
   ngRedux: false, ngPin: false, ngBird: 3, ngKnock: 1, ngDrift: 0, ngWrap: 16,
 });
 const SCALES = ["integer", "fit", "fill", "stretch"];
@@ -52,7 +52,7 @@ export function loadPrefs() {
   out.keymap = cleanKeymap(out.keymap) || Object.assign({}, DEFAULT_KEYMAP);
   out.padmap = cleanPadmap(out.padmap) || JSON.parse(JSON.stringify(DEFAULT_PADMAP));
   if (typeof out.pack !== "string" || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(out.pack)) out.pack = "stock";
-  if (GAME_ORDER.indexOf(out.game) < 0) out.game = 'bm';
+  if (GAME_ORDER.indexOf(out.game) < 0) out.game = 'ng';
   out.swapAB = !!out.swapAB;
   out.ngRedux = !!out.ngRedux;
   out.ngPin = !!out.ngPin;
@@ -87,7 +87,7 @@ export function savePrefs(p) {
     keymap: cleanKeymap(p.keymap) || Object.assign({}, DEFAULT_KEYMAP),
     padmap: cleanPadmap(p.padmap) || JSON.parse(JSON.stringify(DEFAULT_PADMAP)),
     pack: (typeof p.pack === "string" && /^[a-z0-9][a-z0-9-]{0,63}$/.test(p.pack)) ? p.pack : "stock",
-    game: GAME_ORDER.indexOf(p.game) >= 0 ? p.game : 'bm',
+    game: GAME_ORDER.indexOf(p.game) >= 0 ? p.game : 'ng',
   };
   try { localStorage.setItem(KEY, JSON.stringify(clean)); } catch (e) {}
   return clean;
@@ -122,47 +122,11 @@ function cleanPadmap(pm) {
   return out;
 }
 
-// ---- E4 settings sync: shell prefs as a sync wrapper over the engine core ----
-// Canonical store lives in the engine (bm_api.c E2/E4-core): volume 0-10,
-// mute 0/1, scale 0-3 INTEGER/FIT/FILL/STRETCH, filter 0/1 NEAREST/BILINEAR,
-// with bm_setting_get/set exports. prefs.js persists to localStorage and
-// pushes into the engine on spawn; the per-frame shell tick pulls in-game
-// menu edits back out. Shell controls ALWAYS work (never gated on enhanced
-// mode); the in-game settings menu requires enhancements on (engine gate).
-// Engine/slot/pad-swap/pack/touch stay frontend-owned and never enter the core.
-export const SCALE_ORDER = Object.freeze(["integer", "fit", "fill", "stretch"]);
-export const FILTER_ORDER = Object.freeze(["nearest", "bilinear"]);
-export function prefsToSettings(q) {
-  const raw = Number(q.volume) * 10;
-  const vol = Math.max(0, Math.min(10, Math.round(raw)));
-  const mute = q.muted ? 1 : 0;
-  let sc = SCALE_ORDER.indexOf(q.scale); if (sc < 0) sc = 0;
-  let fi = FILTER_ORDER.indexOf(q.filter); if (fi < 0) fi = 0;
-  return { volume: isFinite(vol) ? vol : 8, mute: mute, scale: sc, filter: fi };
-}
-export function settingsToPrefs(v, m, s, f) {
-  let vv = Math.max(0, Math.min(10, parseInt(v, 10))); if (!isFinite(vv)) vv = 8;
-  let ss = Math.max(0, Math.min(3, parseInt(s, 10))); if (!isFinite(ss)) ss = 0;
-  let ff = parseInt(f, 10) ? 1 : 0; if (!isFinite(ff)) ff = 0;
-  return { volume: vv / 10, muted: !!m, scale: SCALE_ORDER[ss], filter: ff ? "bilinear" : "nearest" };
-}
-export function pushPrefsToEngine(ex, q) {
-  if (!ex || typeof ex.bm_setting_set !== "function") return false;
-  const s = prefsToSettings(q);
-  ex.bm_setting_set(0, s.volume); ex.bm_setting_set(1, s.mute);
-  ex.bm_setting_set(2, s.scale); ex.bm_setting_set(3, s.filter);
-  return true;
-}
-export function pullEngineToPrefs(ex, q) {
-  if (!ex || typeof ex.bm_setting_get !== "function") return false;
-  const v = ex.bm_setting_get(0), m = ex.bm_setting_get(1);
-  const s = ex.bm_setting_get(2), f = ex.bm_setting_get(3);
-  if (typeof v !== "number" || typeof m !== "number" || typeof s !== "number" || typeof f !== "number") return false;
-  const want = settingsToPrefs(v, m, s, f);
-  let ch = false;
-  if (Math.round(Number(q.volume) * 10) !== Math.round(want.volume * 10)) { q.volume = want.volume; ch = true; }
-  if (!!q.muted !== want.muted) { q.muted = want.muted; ch = true; }
-  if (q.scale !== want.scale) { q.scale = want.scale; ch = true; }
-  if (q.filter !== want.filter) { q.filter = want.filter; ch = true; }
-  return ch;
-}
+// ---- Settings sync (shell <-> engine core store) ----
+// The NG engine (ng_api.c) carries no shell-settings store (the former
+// BM E4 core is gone with the BM engine in this NG-only fork), so push/pull
+// are deliberate no-ops: shell controls are local and authoritative.
+// Kept as named exports so app.js wiring stays unchanged.
+export function pushPrefsToEngine(ex, q) { return false; }
+export function pullEngineToPrefs(ex, q) { return false; }
+

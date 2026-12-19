@@ -15,19 +15,17 @@
 // edges only. Save/load is replay by determinism: save = pad log + frame
 // count into the IDB saves store; load = fresh instance + fast-forward.
 // No stack capture.
-// Phase B: one GameHost class serves all games. The constructor takes the
-// game def from src/games.js ({id, prefix, prgBanks, chrBanks}); engine
-// exports are dispatched by prefix (bm_/fq_/jts_/ng_). Exports that only some
-// engines have are optional with silent fallbacks: siteovr_* (BM-only),
-// audio_read (per-game; silent when the engine lacks the export),
- // pad_wall (BM-only warp driver), trap_code
-// (BM-only; others report 0).
+// NG-only host: the constructor takes the NG game def from src/games.js
+// ({id, prefix, prgBanks, chrBanks}); engine exports are dispatched by
+// prefix (ng_*). Exports the engine lacks are optional with silent
+// fallbacks (audio_read silent when missing; trap_code reports 0).
+
 import { saveSlot, loadSlot, saveWram, loadWram, wramDirty } from "../pack/store.js";
 var VW = 256, VH = 240;
 var VBYTES = VW * VH * 4;
 export function GameHost(def) {
-  this.def = def || { id: 'bm', prefix: 'bm', prgBanks: 8, chrBanks: 16 };
-  this.game = this.def.id || 'bm';
+  this.def = def || { id: 'ng', prefix: 'ng', prgBanks: 8, chrBanks: 16 };
+  this.game = this.def.id || 'ng';
   this.pack = null;
   this.wasmUrl = null;
   this.inst = null;
@@ -55,16 +53,12 @@ GameHost.prototype.audioFrame = function () {
 };
 // Cheat hook (set by app.js from ui/tweaks.js): runs while the engine is
 // suspended inside host_frame, so RAM writes land cleanly between edges.
-// Entrance hook (set by app.js from ui/enhance.js): same suspension point.
-// cheatsApply is assigned per game host (BM/FQ/JTS/NG panels); entranceApply
-// is set by the games with an enhancements panel (BM + FQ).
+
 GameHost.prototype.cheatsApply = null;
-GameHost.prototype.entranceApply = null;
 GameHost.prototype.onFrame = function (f) {
   var self = this;
   var ex = this.inst.exports;
   try { if (this.cheatsApply) this.cheatsApply(ex); } catch (eCheat) {}
-  try { if (this.entranceApply) this.entranceApply(ex); } catch (eEnt) {}
   var mem = new Uint8Array(ex.memory.buffer);
   var vp = ex[this.fn('video_ptr')]();
   var vd = mem.slice(vp, vp + VBYTES);
@@ -128,34 +122,9 @@ GameHost.prototype.spawn = async function (pack, wasmUrl) {
   mem.set(new Uint8Array(prg), ex[this.fn('stage_ptr')]());
   ex[this.fn('load_prg')]();
   try {
-    if (this.game === 'bm' && typeof ex.bm_siteovr_reset === 'function') {
-      ex.bm_siteovr_reset();
-      var s6sm = (pack && pack.custom && pack.custom.sites) || null;
-      if (s6sm) for (var s6sk in s6sm) {
-        var s6sp = String(s6sk).split(':');
-        ex.bm_siteovr_set(+s6sp[0], parseInt(s6sp[1], 16), s6sm[s6sk] | 0);
-      }
-    }
-  } catch (eSite) {}
-  try {
     var stm = (pack && pack.custom && pack.custom.stats) || null;
     if (stm) {
-      if (this.game === "jts" && typeof ex.jts_stats_reset === "function") {
-        ex.jts_stats_reset();
-        var js = stm.jts || {};
-        ex.jts_stats_set(js.hp | 0, js.lives | 0, ("dmg" in js) ? (js.dmg | 0) : -1);
-        if (("heal" in js) && typeof ex.jts_stats_set_heal === "function") ex.jts_stats_set_heal(js.heal | 0);
-      }
-      if (this.game === "fq" && typeof ex.fq_stats_reset === "function") {
-        ex.fq_stats_reset();
-        var fs = stm.fq || {};
-        if (fs.sites) for (var fsk in fs.sites) {
-          var fsp = String(fsk).split(":");
-          ex.fq_site_set(+fsp[0], parseInt(fsp[1], 16), fs.sites[fsk] | 0);
-        }
-        if (("dmg" in fs) && typeof ex.fq_stats_set_dmg === "function") ex.fq_stats_set_dmg(fs.dmg | 0);
-      }
-      if (this.game === "ng" && typeof ex.ng_stats_reset === "function") {
+      if (typeof ex.ng_stats_reset === "function") {
         ex.ng_stats_reset();
         var ns = stm.ng || {};
         if (ns.kinds) for (var nsk in ns.kinds) {
@@ -164,17 +133,9 @@ GameHost.prototype.spawn = async function (pack, wasmUrl) {
         }
         if (("sword" in ns) && typeof ex.ng_stats_set_sword === "function") ex.ng_stats_set_sword(ns.sword | 0);
       }
-      if (this.game === "cv2" && typeof ex.cv2_stats_reset === "function") {
-        ex.cv2_stats_reset();
-        var cs = stm.cv2 || {};
-        if (cs.kinds) for (var csk in cs.kinds) {
-          var ck = cs.kinds[csk], ckKind = +csk;
-          if (ck && ("hp" in ck) && typeof ex.cv2_kind_set === "function") ex.cv2_kind_set(ckKind, ck.hp | 0);
-          if (ck && ("touch" in ck) && typeof ex.cv2_touch_set === "function") ex.cv2_touch_set(ckKind, ck.touch | 0);
-        }
-      }
     }
   } catch (eStats) {}
+
 
   mem.set(new Uint8Array(chr), ex[this.fn('stage_ptr')]());
   ex[this.fn('load_chr')]();
@@ -229,9 +190,9 @@ GameHost.prototype.reset = async function () {
 // serialized, so restore = fresh spawn + fast-forward). v2 adds the engine
 // tag and the post-restore hash: load replays, then compares against the
 // saved hash and throws LOAD-MISMATCH instead of silently desyncing.
-// Phase B: saves carry the game id; loads refuse cross-game blobs loudly
-// (legacy BM saves have no game field and still load under bm only).
-GameHost.prototype.gameOf = function () { return this.game || "bm"; };
+// Saves carry the game id; loads refuse legacy/cross-game blobs loudly
+// (legacy saves with no game field are refused).
+GameHost.prototype.gameOf = function () { return this.game || "ng"; };
 GameHost.prototype.packTag = function () {
   var g = this.gameOf();
   var c = this.pack && this.pack.custom;
@@ -242,7 +203,7 @@ GameHost.prototype.packTag = function () {
 GameHost.prototype.packGate = function (data) {
   var g = this.gameOf();
   if (data.game && data.game !== g) throw new Error("game-mismatch save=" + data.game + " active=" + g);
-  if (!data.game && g !== "bm") throw new Error("game-mismatch save=legacy active=" + g);
+  if (!data.game) throw new Error("game-mismatch save=legacy active=" + g);
   if (!data || data.pack == null || data.pack === "unknown") return;
   var tag = this.packTag();
   if (String(data.pack) !== tag.pack || (data.packCrc && data.packCrc !== "unknown" && String(data.packCrc) !== tag.packCrc))
