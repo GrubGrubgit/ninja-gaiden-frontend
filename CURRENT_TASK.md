@@ -131,3 +131,17 @@ GrubGrubgit (HOME=real; token never printed). Commits:
   since fixed by resampling in _restoreSramAutosave; run3: PASS).
 - Cordova APK: make-www OK (66 entries, ng.wasm 1152401B); on-device
   cordova-build.sh run in background (see build/logs/).
+
+- Cordova outcome: full cordova-build.sh reached platform add + bmapk
+  bridge patch + prepare, then Gradle compile OOM-died at daemon start
+  (device ~200-300MB free under multi-session load) on 3 attempts
+  (default 2048m, capped 1024m, --no-daemon 640m single-use). Fallback
+  android/apk_build.sh (ARM aapt2 first in PATH) built android/release/
+  NG-Web.apk 942430B: apksigner V3 verify OK, badging dev.ngweb.frontend
+  v1.0.0/6 min29 target36, assets contain build/ng.wasm + index.html +
+  classes.dex. Install-smoke blocked by sandbox: no adb device attached
+  and pm install from Termux uid is SELinux-denied (system_server cannot
+  read app-private or FUSE paths) - APK build PASS, install NOT smoked.
+- ng-recomp: no changes needed (wram_ptr resolves in adapter TU via
+  runtime.h sram=wram alias); its pre-existing RE.md/RE-note dirt is
+  untouched (HEAD fa322c9 as found).
